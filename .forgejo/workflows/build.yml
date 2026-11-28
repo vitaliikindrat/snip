@@ -25,13 +25,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Before the build, so a missing secret fails in seconds, not after a cold Rust build.
+      - name: Login to Forgejo registry
+        run: docker login forgejo.forgejo.svc:80 -u ${{ github.actor }} -p ${{ secrets.REGISTRY_TOKEN }}
+
       - name: Build image
         env:
           DOCKER_BUILDKIT: "1"
         run: docker build -t snip:ci .
-
-      - name: Login to Forgejo registry
-        run: docker login forgejo.forgejo.svc:80 -u ${{ github.actor }} -p ${{ secrets.REGISTRY_TOKEN }}
 
       - name: Push
         run: |
