@@ -1,30 +1,30 @@
- snip   Home  History  Stats                                                             Sat 28 Nov
-
-   scope kubernetes in action book   range 7d 30d 90d 1y all
-
-        Dec Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov     Fri 20 Nov · 0s
-   Mon ·····················································   nothing tracked
-   Tue ··················································▓·█
-   Wed ····················································█
-   Thu ··················································░·█
-   Fri ····················································█
-   Sat ····················································▒
-   Sun ····················································
-
-
-   today 40m   week 5h 50m   30 days 7h 10m   all time 7h 10m
-   per active day 1h 10m   sessions 5   longest 1h 30m
-   streak 5 days   longest 5 days   active days 5
-   goal ▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱ 40m of 1h 00m today   streak 4 days
-
-   entries                                         by weekday
-   kubernetes in action b ███████████   5h 50m     mon                                    0s
-                                                   tue █████████████████████          1h 10m
-                                                   wed ████████████████████           1h 05m
-                                                   thu ████████████████████████████   1h 30m
-                                                   fri ██████████████████████████     1h 25m
-                                                   sat ████████████                      40m
-                                                   sun                                    0s
-
- ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
- hjkl day  tab scope  1-5 range
+  snip   ▶ running  kubernetes in action book  40:00            scope kubernetes in acti  range 7d
+┌─ Activity ──────────────────────────────────────────────────────────────── 7 active days of 371 ─┐
+│       Dec Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov                                         │
+│ Mon  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                       │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                       │
+│ Wed  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                       │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                       │
+│ Fri  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■▣■                                       │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                       │
+│ Sun  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        │
+│ Fri 20 Nov  0:00  nothing tracked                                              less ■■■■■ more   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Totals ─────────────────┐ ┌─ Streaks and goals ─────────────┐ ┌─ Breakdown ─────────────────────┐
+│ today              40:00 │ │ current streak           5 days │ │ kubernetes in action       5:50 │
+│ this week        5:50:00 │ │ longest streak           5 days │ │ ███████████████████████████████ │
+│ last 30 days     7:10:00 │ │                                 │ │                                 │
+│ last 7 days      5:50:00 │ │ kubernetes in action b · 1h/day │ │                                 │
+│                          │ │ ████████░░░░       0:40 of 1:00 │ │                                 │
+│ per active day   1:10:00 │ │                                 │ │                                 │
+│ longest session  1:30:00 │ │                                 │ │                                 │
+│ sessions               5 │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │                                 │
+│                          │ │                                 │ │ by weekday M  T▆ W▆ T█ F▇ S▄ S  │
+└──────────────────────────┘ └─────────────────────────────────┘ └─────────────────────────────────┘
+  NOR   h j k l move day  tab scope  1-5 range  enter open day in history  g goto  day starts 04:00

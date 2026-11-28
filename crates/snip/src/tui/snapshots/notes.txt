@@ -1,26 +1,26 @@
- snip   Home  History  Stats                                                             Sat 28 Nov
-
-  ┌ notes · kubernetes in action book ───────────────────────────────────────────────────────────┐
-  │ ▌ 2026-11-28 │ # kubernetes in action book — 2026-11-28                                      │
-▌▶│              │                                                                               │
-  │              │ chapter 4: replica sets                                                       │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  │              │                                                                               │
-  └──────────────────────────────────────────────────────────────────────────────────────────────┘
- ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
- enter start  p pause  s stop  a add  z zen  space menu  q quit
+  snip   ▶ running  kubernetes in action book  40:00  session 40:00                   today 1:20:00
+┌─ Entries ──────────────────── 3 · sorted by recent ─┐ ┌─ kubernetes in action book ──────────────┐
+│ ┌─ Notes · kubernetes in action book ──────────────────────────────────────────────────────────┐ │
+│ │ 2026-11-28   │ # kubernetes in action book — 2026-11-28                                      │ │
+│ │              │                                                                               │ │
+│ │              │ chapter 4: replica sets                                                       │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ │              │                                                                               │ │
+│ └──────────────────────────────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
+  NTS   j k move  enter open  esc close

@@ -4,21 +4,21 @@
 
 
 
-                           kubernetes in action book
+                  kubernetes in action book · pomodoro 1 of 4
 
-                       ██████  ██████          ██  ██████
-                       ██  ██      ██  ██      ██      ██
-                       ██  ██  ██████          ██  ██████
-                       ██  ██      ██  ██      ██  ██
-                       ██████  ██████          ██  ██████
+              █████████   █████████            ███      █████████
+              ███   ███         ███   ███   ██████            ███
+              ███   ███   █████████            ███      █████████
+              ███   ███         ███   ███      ███      ███
+              █████████   █████████         █████████   █████████
 
-                               break · pomodoro 1
-
-
+               on a break  goal 1h  ████████████ ✓  today 1:08:12
 
 
 
 
 
 
- break started, timer paused
+
+
+                           p resume  n note  z leave

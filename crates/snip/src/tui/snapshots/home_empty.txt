@@ -1,20 +1,20 @@
- snip   Home  History  Stats                                         Sat 28 Nov
-
-
-   No entries yet. Press a to add one.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- ■ idle   today 0s
- enter start  p pause  s stop  a add  z zen  space menu  q quit
+  snip   ■ idle                                                      today 0:00
+┌─ Entries ───────── 0 · sorted by recent ─┐ ┌─────────────────────────────────┐
+│ No entries yet. Press a to add one.      │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+└──────────────────────────────────────────┘ └─────────────────────────────────┘
+  NOR   enter start  p pause  s stop  a add  n note  z zen  / filter  g goto

@@ -1,14 +1,14 @@
- snip   Home  History  Stats                 Sat 28 Nov
-
-   entry                                 today  goal
-   guitar  #music                          40m
-▌▶ kubernetes in action book  #learni      40m  ▰▰▰▱▱
-   run  #health                              ·
-
-
-
-
-
-
- ▶ kubernetes in action book  40:00   today 1h 20m   go
- enter start  p pause  s stop  a add  z zen  space menu
+  snip   ▶ running  kubernetes in action  today 1:20:00
+┌─ Entries ───────────────────── 3 · sorted by recent ─┐
+│   name                          today  goal          │
+│ ▶ kubernetes in action book     40:00  █████░░░ 1h   │
+│   guitar                        40:00  no goal       │
+│   run                            0:00  no goal       │
+│                                                      │
+│                                                      │
+│                                                      │
+│                                                      │
+│                                                      │
+│ 1 archived · space a to show                         │
+└──────────────────────────────────────────────────────┘
+  NOR   enter start  p pause  s stop  a add         1/3

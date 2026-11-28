@@ -1,7 +1,7 @@
 //! Screens against stored snapshots (`SNIP_UPDATE_SNAPSHOTS=1` rewrites
 //! them), and key flows against the database.
 
-use super::state::{InputKind, Mode, Tui, View};
+use super::state::{HistRow, InputKind, Mode, Tui, View};
 use crate::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::tz::TimeZone;
@@ -127,6 +127,18 @@ fn snapshot(name: &str, actual: &str) {
     assert!(expected == actual, "screen {name} changed.\n--- expected\n{expected}\n--- actual\n{actual}");
 }
 
+/// Moves the Home selection to an entry.
+fn select(tui: &mut Tui, app: &App, slug: &str) {
+    press(tui, app, &["g", "g"]);
+    for _ in 0..tui.home.len() {
+        if tui.selected().is_some_and(|e| e.slug == slug) {
+            return;
+        }
+        press(tui, app, &["j"]);
+    }
+    panic!("no entry {slug} on Home");
+}
+
 fn message(tui: &Tui) -> &str {
     tui.message.as_ref().map_or("", |m| m.0.as_str())
 }
@@ -135,7 +147,7 @@ fn message(tui: &Tui) -> &str {
 fn home() {
     let app = seeded();
     let tui = Tui::new(&app).unwrap();
-    snapshot("home", &screen(&tui, 100, 26));
+    snapshot("home", &screen(&tui, 130, 29));
 }
 
 #[test]
@@ -158,7 +170,7 @@ fn history() {
     let mut tui = Tui::new(&app).unwrap();
     press(&mut tui, &app, &["g", "h"]);
     assert_eq!(tui.view, View::History);
-    snapshot("history", &screen(&tui, 100, 26));
+    snapshot("history", &screen(&tui, 130, 29));
     press(&mut tui, &app, &["v"]);
     snapshot("history_sessions", &screen(&tui, 100, 26));
 }
@@ -168,12 +180,23 @@ fn stats() {
     let app = seeded();
     let mut tui = Tui::new(&app).unwrap();
     press(&mut tui, &app, &["g", "s"]);
-    snapshot("stats", &screen(&tui, 100, 30));
+    snapshot("stats", &screen(&tui, 130, 29));
     // A day back and a week back, then the entry scope with its goal, over 7 days.
     press(&mut tui, &app, &["k", "h", "tab", "tab", "tab", "tab", "tab", "1"]);
     assert_eq!(tui.cursor.to_string(), "2026-11-20");
     snapshot("stats_entry", &screen(&tui, 100, 30));
     snapshot("stats_narrow", &screen(&tui, 64, 30));
+
+    // Enter opens the day under the cursor in History, on its newest interval.
+    press(&mut tui, &app, &["tab", "g", "e", "k"]);
+    assert_eq!(tui.cursor.to_string(), "2026-11-27");
+    press(&mut tui, &app, &["enter"]);
+    assert_eq!(tui.view, View::History);
+    let HistRow::Interval { interval, .. } = &tui.history[tui.history_selected] else { panic!("no interval") };
+    assert_eq!(interval.start, at("2026-11-27T21:10"));
+    // A day with nothing says so and stays.
+    press(&mut tui, &app, &["g", "s", "k", "k", "k", "k", "enter"]);
+    assert_eq!((tui.view, message(&tui)), (View::Stats, "nothing tracked on Mon 23 Nov"));
 }
 
 #[test]
@@ -184,7 +207,7 @@ fn zen() {
     press(&mut tui, &app, &["z"]);
     assert!(tui.zen);
     tui.tick(&app);
-    snapshot("zen_running", &screen(&tui, 80, 24));
+    snapshot("zen_running", &screen(&tui, 130, 29));
 
     // Only pause, break, note and leave do anything here.
     press(&mut tui, &app, &["s", "d", "q", "a"]);
@@ -215,7 +238,7 @@ fn zen_pomodoro() {
     tui.tick(&app);
     assert!(tui.pending_notify.is_none(), "one notification per due phase");
     assert_eq!(tui.status.state, TimerState::Running);
-    snapshot("zen_pomodoro_due", &screen(&tui, 80, 24));
+    snapshot("zen_pomodoro_due", &screen(&tui, 130, 29));
 
     // `b` takes the break, which pauses; `b` again goes back to work.
     press(&mut tui, &app, &["b"]);
@@ -312,10 +335,11 @@ fn entry_edits_and_goal() {
     let app = seeded();
     let mut tui = Tui::new(&app).unwrap();
     let store = app.store().unwrap();
-    // The list is by name; the running entry (the book) is selected on open.
+    // Most recent first: the running entry (the book), then guitar from this morning, then run.
     assert_eq!(tui.selected().unwrap().slug, "kubernetes-in-action-book");
-    press(&mut tui, &app, &["g", "g"]);
-    assert_eq!(tui.selected().unwrap().slug, "guitar");
+    let order: Vec<&str> = tui.home.iter().map(|&i| tui.summaries[i].slug.as_str()).collect();
+    assert_eq!(order, ["kubernetes-in-action-book", "guitar", "run"]);
+    select(&mut tui, &app, "guitar");
     let id = tui.selected().unwrap().id.clone();
 
     press(&mut tui, &app, &["G"]);
@@ -344,7 +368,8 @@ fn entry_edits_and_goal() {
     assert_eq!(tui.home.len(), 3);
 
     // Delete asks first.
-    press(&mut tui, &app, &["g", "g", "d"]);
+    select(&mut tui, &app, "bass");
+    press(&mut tui, &app, &["d"]);
     snapshot("confirm", &screen(&tui, 100, 26));
     press(&mut tui, &app, &["n"]);
     assert!(!store.entry(&id).unwrap().unwrap().deleted);
@@ -367,26 +392,55 @@ fn history_add_edit_delete() {
     assert_eq!(tui.history.len(), 15);
 
     // Newest first: the running interval, the guitar at 08:00, then the new run.
+    // The editor opens on the end; tab walks entry, start, end.
     press(&mut tui, &app, &["j", "j", "e"]);
-    let Mode::Input(input) = &tui.mode else { panic!("no edit field") };
-    assert_eq!(input.text, "2026-11-28T06:00, 2026-11-28T06:45, run");
-    press(&mut tui, &app, &["ctrl-u"]);
-    typed(&mut tui, &app, "2026-11-28T06:10, 2026-11-28T06:45, guitar");
+    let Mode::EditInterval(form) = &tui.mode else { panic!("no editor") };
+    assert_eq!(form.fields, ["run", "2026-11-28 06:00", "2026-11-28 06:45"]);
+    assert_eq!(form.active, 2);
+    snapshot("history_edit", &screen(&tui, 130, 29));
+    press(&mut tui, &app, &["tab", "ctrl-u"]);
+    typed(&mut tui, &app, "guitar");
+    press(&mut tui, &app, &["tab", "backspace", "backspace"]);
+    typed(&mut tui, &app, "10");
     press(&mut tui, &app, &["enter"]);
     assert_eq!(message(&tui), "interval updated");
+    assert!(matches!(tui.mode, Mode::Normal));
     let guitar = ops::resolve(&store, "guitar", false).unwrap();
     let moved =
         store.intervals_of(&guitar.id).unwrap().into_iter().find(|i| i.start == at("2026-11-28T06:10")).unwrap();
     assert_eq!(moved.end, Some(at("2026-11-28T06:45")));
 
-    // An overlapping edit is refused, with the conflict named.
+    // An overlapping edit is refused with the conflict named, and stays open to be fixed.
     press(&mut tui, &app, &["e", "ctrl-u"]);
-    typed(&mut tui, &app, "2026-11-28T06:10, 2026-11-28T08:30, guitar");
+    typed(&mut tui, &app, "08:30");
+    assert!(tui
+        .check_form(match &tui.mode {
+            Mode::EditInterval(f) => f,
+            _ => panic!(),
+        })
+        .is_err());
     press(&mut tui, &app, &["enter"]);
     assert!(message(&tui).starts_with("that overlaps guitar"), "{}", message(&tui));
+    assert!(matches!(tui.mode, Mode::EditInterval(_)));
+    // The message names the other interval by its id, which no snapshot can hold.
+    tui.message = None;
+    snapshot("history_edit_overlap", &screen(&tui, 130, 29));
+    // Saving an untouched form changes nothing; escape leaves.
+    press(&mut tui, &app, &["esc", "e", "enter"]);
+    assert_eq!(message(&tui), "nothing changed");
+    press(&mut tui, &app, &["e", "esc"]);
+    assert!(matches!(tui.mode, Mode::Normal));
+    // A running interval has no end to edit: tab skips it.
+    press(&mut tui, &app, &["g", "g", "e"]);
+    let Mode::EditInterval(form) = &tui.mode else { panic!("no editor") };
+    assert_eq!((form.fields[2].as_str(), form.active, form.running), ("now", 1, true));
+    press(&mut tui, &app, &["tab", "tab"]);
+    assert!(matches!(&tui.mode, Mode::EditInterval(f) if f.active == 1));
+    press(&mut tui, &app, &["esc", "j", "j"]);
 
     press(&mut tui, &app, &["d", "y"]);
     assert_eq!(tui.history.len(), 14);
+
     press(&mut tui, &app, &["u"]);
     assert_eq!(tui.history.len(), 15);
 }

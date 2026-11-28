@@ -4,21 +4,26 @@
 
 
 
-                           kubernetes in action book
-
-                       ██████  ██████      ██████  ██████
-                           ██  ██      ██  ██  ██  ██  ██
-                       ██████  ██████      ██  ██  ██  ██
-                       ██          ██  ██  ██  ██  ██  ██
-                       ██████  ██████      ██████  ██████
-
-                             +03:12  break? press b
 
 
+                                           kubernetes in action book · pomodoro 1 of 4
 
+                                       █████████   █████████         █████████   █████████
+                                             ███   ███         ███   ███   ███   ███   ███
+                                       █████████   █████████         ███   ███   ███   ███
+                                       ███               ███   ███   ███   ███   ███   ███
+                                       █████████   █████████         █████████   █████████
 
+                                              +03:12 over  break for 5 minutes?   b
 
 
 
 
- p pause  b break  n note  z leave
+
+
+
+
+
+
+
+                                            b take the break  p pause  n note  z leave

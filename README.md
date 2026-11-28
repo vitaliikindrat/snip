@@ -147,14 +147,14 @@ few milliseconds, so a bar can poll it every second or two:
 | `p` / `s` | pause or resume / stop |
 | `a` | add an entry (`name #tag`), or in History a manual interval (`entry, start, end-or-length`) |
 | `r` `t` `G` `A` `d` | rename, tags, goal (`1h`, `5h weekly`, empty clears), archive, delete |
-| `e` | History: edit the interval's start, end or entry |
+| `e` | History: edit the interval (entry, start, end; `tab` moves between fields) |
 | `v` | History: intervals or sessions |
 | `u` | undo the last change made in this session |
 | `n` / `N` | open today's note / list the entry's notes |
 | `/` | filter by name; `#tag` filters by tag |
 | `z` | zen mode: a big clock and nothing else (`p`, `b`, `n`, `esc`) |
 | `b` | accept a suggested pomodoro break, or get back to work after one |
-| `h` `l` `tab` `1`-`5` | Stats: move over days, cycle scope, pick the range |
+| `h` `l` `tab` `1`-`5` `enter` | Stats: move over days, cycle scope, pick the range, open the day in History |
 | `space` | menu: `s` sync, `p` pomodoro, `a` show archived, `?` help |
 | `:` | `:q`, `:sync`, `:export <file>`, `:import <file>` |
 | `q` | quit; a running timer keeps running |
@@ -196,8 +196,8 @@ notify = true              # notify-send when a phase is due, while the TUI is o
 [keys]                     # remap TUI bindings: action = "key"
 # zen = "Z"
 
-[theme]                    # override the ANSI defaults: role = "colour"
-# accent = "cyan"
+[theme]                    # override the palette: role = "colour"
+# accent = "#e5a84b"
 ```
 
 Unknown keys are an error with the line number.
@@ -208,8 +208,10 @@ Unknown keys are an error with the line number.
 A key is one character or `enter`, `space`, `esc`, `tab`, `backtab`,
 `backspace`, `up`, `down`, `left`, `right`.
 
-`[theme]` roles: `accent` `running` `paused` `due` `stale` `dim` `heat`
-`error`; a colour is an ANSI name, `#rrggbb` or an index.
+`[theme]` roles: `accent` `running` `due` `paused` `dim` `stale` `error` `text`
+`border` `border_dim` `selection` `tag` `good` `info` `badge` and `heat0` to
+`heat4`; a colour is an ANSI name, `#rrggbb` or an index. The defaults are a
+truecolor palette; the background is always the terminal's own.
 
 | Path | Holds |
 |---|---|

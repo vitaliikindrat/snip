@@ -1,26 +1,26 @@
- snip   Home  History  Stats    +archived                                                Sat 28 Nov
-
-   entry                                today  goal    │ kubernetes in action book
-   guitar  #music                         40m          │ #learning
-▌▶ kubernetes in action book  #learn      40m  ▰▰▰▱▱   │
-   old project (archived)                   ·          │ today   40m
-   run  #health                             ·          │ week    5h 50m
-                                                       │ total   7h 10m
-                                                       │ streak  5 days (longest 5 days)
-                                                       │ goal    ▰▰▰▰▰▰▱▱▱▱ 40m of 1h 00m today
-                                                       │         goal streak 4
-                                                       │
-                                                       │ recent sessions
-                                                       │ Sat 28 Nov  09:20–now        40m
-                                                       │ Fri 27 Nov  20:00–21:35   1h 25m
-                                                       │ Thu 26 Nov  19:00–20:30   1h 30m
-                                                       │ Wed 25 Nov  19:00–20:05   1h 05m
-                                                       │ Tue 24 Nov  19:00–20:10   1h 10m
-                                                       │ Thu 12 Nov  19:00–19:30      30m
-                                                       │ Tue 10 Nov  19:00–19:50      50m
-                                                       │
-                                                       │
-                                                       │
-                                                       │
- ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
- showing archived entries
+  snip   ▶ running  kubernetes in action book  40:00  session 40:00                   today 1:20:00
+┌─ Entries ──────────────────── 4 · sorted by recent ─┐ ┌─ kubernetes in action book ──────────────┐
+│   name                         today  goal          │ │ today        40:00   streak       5 days │
+│ ▶ kubernetes in action boo     40:00  █████░░░ 1h   │ │ this week  5:50:00   longest      5 days │
+│   guitar                       40:00  no goal       │ │ total      7:10:00   since        Nov 10 │
+│   run                           0:00  no goal       │ │                                          │
+│   old project (archived)        0:00  no goal       │ │ goal · 1h per day                        │
+│                                                     │ │ ████████████████░░░░░░░░ 40:00           │
+│                                                     │ │                                          │
+│                                                     │ │ recent sessions                          │
+│                                                     │ │ today   09:20 – now                40:00 │
+│                                                     │ │ Fri 27  20:00 – 21:35            1:25:00 │
+│                                                     │ │ Thu 26  19:00 – 20:30            1:30:00 │
+│                                                     │ │ Wed 25  19:00 – 20:05            1:05:00 │
+│                                                     │ │ Tue 24  19:00 – 20:10            1:10:00 │
+│                                                     │ │ Thu 12  19:00 – 19:30              30:00 │
+│                                                     │ │ Tue 10  19:00 – 19:50              50:00 │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│ 1 archived shown · space a to hide                  │ │ notes · default folder · 0 files         │
+└─────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
+  NOR   showing archived entries                                                                1/4

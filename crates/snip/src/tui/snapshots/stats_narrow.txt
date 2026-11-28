@@ -1,30 +1,30 @@
- snip   Home  History  Stats                         Sat 28 Nov
-
-   scope kubernetes in action book   range 7d 30d 90d 1y all
-
-        Dec Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov
-   Mon ·····················································
-   Tue ··················································▓·█
-   Wed ····················································█
-   Thu ··················································░·█
-   Fri ····················································█
-   Sat ····················································▒
-   Sun ····················································
-   Fri 20 Nov · 0s
-
-   today 40m   week 5h 50m   30 days 7h 10m   all time 7h 10m
-   per active day 1h 10m   sessions 5   longest 1h 30m
-   streak 5 days   longest 5 days   active days 5
-   goal ▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱ 40m of 1h 00m today   streak 4 days
-
-   entries
-   kubernetes in action book ██████████████████████   5h 50m
-
-
-
-
-
-
-
- ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1
- hjkl day  tab scope  1-5 range
+  snip   ▶ running  kubern  scope kubernetes in acti  range 7d
+┌─ Activity ──────────────────────────── 7 active days of 371 ─┐
+│       Dec Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov     │
+│ Mon  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■   │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■   │
+│ Wed  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■   │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■   │
+│ Fri  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■▣■   │
+│      ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■   │
+│ Sun  ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■    │
+│ Fri 20 Nov  0:00  nothing tracked                            │
+└──────────────────────────────────────────────────────────────┘
+┌─ Totals ────────────────────┐ ┌─ Streaks and goals ─────────┐
+│ today                 40:00 │ │ current streak       5 days │
+│ this week           5:50:00 │ │ longest streak       5 days │
+│ last 30 days        7:10:00 │ │                             │
+│ last 7 days         5:50:00 │ │ kubernetes in acti · 1h/day │
+│                             │ │ ████████░░░░   0:40 of 1:00 │
+│ per active day      1:10:00 │ │                             │
+│ longest session     1:30:00 │ │                             │
+│ sessions                  5 │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+│                             │ │                             │
+└─────────────────────────────┘ └─────────────────────────────┘
+  NOR   h j k l move day  tab scope            day starts 04:00

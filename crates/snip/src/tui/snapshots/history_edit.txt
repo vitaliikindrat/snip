@@ -1,0 +1,29 @@
+  snip   ▶ running  kubernetes in action book  40:00                                                                today 2:05:00
+┌─ History ─────────────────────────────────────────────────────────────────────────────────────── intervals · all entries · 15 ─┐
+│ Sat 28 Nov · today                                                                                                    2:05:00  │
+│ 09:20 – now     kubernetes in action book                                                  #learning    running         40:00  │
+│ 08:00 – 08:40   guitar                                                                     #music       manual          40:00  │
+│ 06:00 – 06:45   run                                                                        #health      manual          45:00  │
+│                                                                                                                                │
+│ Fri 27 Nov                                                                                                            2:00:00  │
+│ 21:10 – 21:35   kubernetes in action book                                                  #learning    manual          25:00  │
+│ 20:00 – 21:00   kubernetes in action book                                                  #learning    manual        1:00:00  │
+│ 07:30 – 08:05   run               ┌─ Edit interval ────────────────────────────────────────┐health      manual          35:00  │
+│                                   │ entry   run                                            │                                   │
+│ Thu 26 Nov                        │ start   2026-11-28 06:00                               │                          1:30:00  │
+│ 19:00 – 20:30   kubernetes in acti│ end      2026-11-28 06:45                              │learning    manual        1:30:00  │
+│                                   │ length  45:00 no overlap                               │                                   │
+│ Wed 25 Nov                        │                                                        │                          1:35:00  │
+│ 19:00 – 20:05   kubernetes in acti│ tab next field  enter save  esc cancel                 │learning    manual        1:05:00  │
+│ 18:00 – 18:30   guitar            └────────────────────────────────────────────────────────┘music       manual          30:00  │
+│                                                                                                                                │
+│ Tue 24 Nov                                                                                                            1:10:00  │
+│ 19:00 – 20:10   kubernetes in action book                                                  #learning    manual        1:10:00  │
+│                                                                                                                                │
+│ Sun 15 Nov                                                                                                              40:00  │
+│ 07:30 – 08:10   run                                                                        #health      manual          40:00  │
+│                                                                                                                                │
+│ Sat 14 Nov                                                                                                              45:00  │
+│ 18:00 – 18:45   guitar                                                                     #music       manual          45:00  │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+  INS   tab next field  enter save  esc cancel

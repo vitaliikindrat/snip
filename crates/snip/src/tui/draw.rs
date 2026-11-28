@@ -1,9 +1,12 @@
 //! Drawing. Everything is laid out by hand on the buffer, so the columns
 //! line up and each view can decide what to drop when the terminal is small.
+//!
+//! Every view but zen shares one chrome: a status line on top, boxed panels
+//! with their titles set into the border, and a line of key hints below.
 
 use super::{
     keys::{Action, ACTIONS},
-    state::{tag_text, Confirm, HistRow, Mode, NoteList, Tui, View},
+    state::{minutes_text, tag_text, Confirm, EditForm, HistRow, Mode, NoteList, Tui, View},
     theme::Theme,
 };
 use jiff::civil::Date;
@@ -12,20 +15,38 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Clear, Widget},
+    widgets::{Clear, Widget},
     Frame,
 };
 use snip_core::{
     cal,
     model::{Origin, Period, Phase},
-    parse,
-    stats::{self, GoalProgress, Range, Stats},
+    notes, parse,
+    stats::{self, GoalProgress, Range, Scope},
     timer::TimerState,
 };
 
 /// Below this the detail pane goes; well below it, only the status line is left.
 const MIN_WIDTH: usize = 60;
 const MIN_HEIGHT: usize = 16;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Area {
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+}
+
+impl Area {
+    fn bottom(&self) -> usize {
+        self.y + self.h
+    }
+
+    fn right(&self) -> usize {
+        self.x + self.w
+    }
+}
 
 struct Pen<'a> {
     buf: &'a mut Buffer,
@@ -53,10 +74,11 @@ impl Pen<'_> {
         self.put_max(x, y, text, style, usize::MAX)
     }
 
-    /// Writes text so that it ends just before column `end`.
-    fn right(&mut self, end: usize, y: usize, text: &str, style: Style) {
+    /// Writes text so that it ends just before column `end`, never starting
+    /// left of `min`.
+    fn right(&mut self, end: usize, min: usize, y: usize, text: &str, style: Style) {
         let width = cells(text);
-        if end >= width {
+        if end >= width + min {
             self.put(end - width, y, text, style);
         }
     }
@@ -67,87 +89,119 @@ impl Pen<'_> {
         }
     }
 
-    /// A cleared, bordered box in the middle of the screen (or anchored to
-    /// the bottom right). Returns the inner origin and size.
-    fn popup(
-        &mut self,
-        title: &str,
-        width: usize,
-        height: usize,
-        corner: bool,
-        theme: &Theme,
-    ) -> (usize, usize, usize, usize) {
+    /// Gives a stretch of one row a background.
+    fn fill(&mut self, x: usize, y: usize, w: usize, background: Color) {
+        if y < self.height && x < self.width {
+            let w = w.min(self.width - x);
+            self.buf.set_style(Rect::new(x as u16, y as u16, w as u16, 1), Style::default().bg(background));
+        }
+    }
+
+    /// A box with its title set into the top border at the left and a dim
+    /// note at the right. Returns the inside, one cell clear of the border.
+    fn panel(&mut self, area: Area, title: &str, info: &str, border: Color, title_style: Style, theme: &Theme) -> Area {
+        if area.w < 6 || area.h < 3 {
+            return Area::default();
+        }
+        let line = Theme::fg(border);
+        let (left, right, top, bottom) = (area.x, area.right() - 1, area.y, area.bottom() - 1);
+        let rule = "─".repeat(area.w - 2);
+        self.put(left, top, &format!("┌{rule}┐"), line);
+        self.put(left, bottom, &format!("└{rule}┘"), line);
+        for y in top + 1..bottom {
+            self.put(left, y, "│", line);
+            self.put(right, y, "│", line);
+        }
+        let mut title_end = left + 2;
+        if !title.is_empty() {
+            title_end = self.put_max(left + 2, top, &format!(" {title} "), title_style, area.w - 4);
+        }
+        let info = format!(" {info} ");
+        if cells(&info) > 2 && title_end + cells(&info) + 2 <= right {
+            self.put(right - 1 - cells(&info), top, &info, theme.dim());
+        }
+        Area { x: area.x + 2, y: area.y + 1, w: area.w - 4, h: area.h - 2 }
+    }
+
+    /// A cleared box in the middle of the screen (or anchored to the bottom
+    /// right), in the accent colour. Returns the inside.
+    fn popup(&mut self, title: &str, width: usize, height: usize, corner: bool, theme: &Theme) -> Area {
         let w = (width + 4).min(self.width);
         let h = (height + 2).min(self.height.saturating_sub(2).max(1));
         let (x, y) = if corner {
-            (self.width - w, self.height.saturating_sub(h + 2))
+            (self.width - w, self.height.saturating_sub(h + 1))
         } else {
             ((self.width - w) / 2, self.height.saturating_sub(h) / 2)
         };
-        let rect = Rect::new(x as u16, y as u16, w as u16, h as u16);
-        Clear.render(rect, self.buf);
-        Block::bordered().title(format!(" {title} ")).border_style(Theme::fg(theme.accent)).render(rect, self.buf);
-        (x + 2, y + 1, w.saturating_sub(4), h.saturating_sub(2))
+        Clear.render(Rect::new(x as u16, y as u16, w as u16, h as u16), self.buf);
+        self.panel(Area { x, y, w, h }, title, "", theme.accent, Theme::bold(theme.accent), theme)
     }
 }
 
-/// `▰▰▰▱▱`: progress in a fixed number of cells.
-fn meter(done: i64, target: i64, width: usize) -> String {
-    let filled = if target <= 0 { 0 } else { ((done.max(0) as usize * width) / target as usize).min(width) };
-    format!("{}{}", "▰".repeat(filled), "▱".repeat(width - filled))
-}
-
-fn bar(value: i64, largest: i64, width: usize) -> String {
-    if value <= 0 || largest <= 0 {
-        return String::new();
+/// `1:11:50`, `42:10`, `0:00`: how the TUI writes every duration.
+fn clock(seconds: i64) -> String {
+    let s = seconds.max(0);
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
     }
-    "█".repeat(((value as usize * width) / largest as usize).clamp(1, width))
 }
 
-fn goal_text(goal: &GoalProgress) -> String {
-    format!(
-        "{} of {} {}",
-        parse::human(goal.done_seconds),
-        parse::human(goal.target_seconds),
-        if goal.period == Period::Week { "this week" } else { "today" }
-    )
+/// `3:45`: hours and minutes, where seconds would only be noise.
+fn hours(seconds: i64) -> String {
+    let s = seconds.max(0);
+    format!("{}:{:02}", s / 3600, s / 60 % 60)
+}
+
+/// How many of `width` cells a value fills.
+fn filled(done: i64, target: i64, width: usize) -> usize {
+    if target <= 0 {
+        0
+    } else {
+        ((done.max(0) as u128 * width as u128) / target as u128).min(width as u128) as usize
+    }
 }
 
 fn day_text(date: Date) -> String {
     date.strftime("%a %d %b").to_string()
 }
 
-const DIGITS: [[&str; 5]; 11] = [
-    ["###", "# #", "# #", "# #", "###"],
-    ["  #", "  #", "  #", "  #", "  #"],
-    ["###", "  #", "###", "#  ", "###"],
-    ["###", "  #", "###", "  #", "###"],
-    ["# #", "# #", "###", "  #", "  #"],
-    ["###", "#  ", "###", "  #", "###"],
-    ["###", "#  ", "###", "# #", "###"],
-    ["###", "  #", "  #", "  #", "  #"],
-    ["###", "# #", "###", "# #", "###"],
-    ["###", "# #", "###", "  #", "###"],
-    [" ", "#", " ", "#", " "],
+/// The design's 3×5 digits, and the colon.
+const GLYPHS: [[&str; 5]; 11] = [
+    ["111", "101", "101", "101", "111"],
+    ["010", "110", "010", "010", "111"],
+    ["111", "001", "111", "100", "111"],
+    ["111", "001", "111", "001", "111"],
+    ["101", "101", "111", "001", "001"],
+    ["111", "100", "111", "001", "111"],
+    ["111", "100", "111", "101", "111"],
+    ["111", "001", "001", "001", "001"],
+    ["111", "101", "111", "101", "111"],
+    ["111", "101", "111", "001", "111"],
+    ["0", "1", "0", "1", "0"],
 ];
 
-/// The five rows of a clock in block digits, two cells per pixel.
-fn big(clock: &str) -> Vec<String> {
-    (0..5)
-        .map(|row| {
-            let glyphs: Vec<String> = clock
-                .chars()
-                .filter_map(|c| match c {
-                    '0'..='9' => Some(DIGITS[c as usize - '0' as usize][row]),
-                    ':' => Some(DIGITS[10][row]),
-                    _ => None,
-                })
-                .map(|pixels| pixels.chars().map(|p| if p == '#' { "██" } else { "  " }).collect())
-                .collect();
-            glyphs.join("  ")
-        })
-        .collect()
+/// The five pixel rows of a clock, one blank pixel between glyphs.
+fn pixels(clock: &str) -> [String; 5] {
+    let mut rows: [String; 5] = Default::default();
+    for (i, c) in clock.chars().enumerate() {
+        let glyph = match c {
+            '0'..='9' => &GLYPHS[c as usize - '0' as usize],
+            ':' => &GLYPHS[10],
+            _ => continue,
+        };
+        for (row, pixels) in rows.iter_mut().zip(glyph) {
+            if i > 0 {
+                row.push('0');
+            }
+            row.push_str(pixels);
+        }
+    }
+    rows
 }
+
+const SPARKS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
 impl Tui {
     fn state_colour(&self) -> Color {
@@ -171,661 +225,1065 @@ impl Tui {
         let mut cursor = None;
         if width < 40 || height < 8 {
             // Too small for anything but the essentials.
-            self.status_line(&mut pen, 0);
+            self.top_line(&mut pen, 0);
             if height > 1 {
-                cursor = self.bottom_line(&mut pen, 1);
+                cursor = self.bottom_line(&mut pen, height - 1);
             }
+        } else if self.zen {
+            self.zen(&mut pen);
+            self.popups(&mut pen);
         } else {
-            if self.zen {
-                self.zen(&mut pen);
-            } else {
-                self.header(&mut pen);
-                let body = (2, height - 2);
-                match self.view {
-                    View::Home => self.home(&mut pen, body),
-                    View::History => self.history(&mut pen, body),
-                    View::Stats => self.stats(&mut pen, body),
-                }
-                self.status_line(&mut pen, height - 2);
+            self.top_line(&mut pen, 0);
+            let body = Area { x: 0, y: 1, w: width, h: height - 2 };
+            match self.view {
+                View::Home => self.home(&mut pen, body),
+                View::History => self.history(&mut pen, body),
+                View::Stats => self.stats(&mut pen, body),
             }
             cursor = self.bottom_line(&mut pen, height - 1);
-            self.popups(&mut pen);
+            cursor = self.popups(&mut pen).or(cursor);
         }
         if let Some((x, y)) = cursor {
             frame.set_cursor_position((x as u16, y as u16));
         }
     }
 
-    fn header(&self, pen: &mut Pen) {
-        let mut x = pen.put(1, 0, "snip", Theme::bold(self.theme.accent)) + 3;
-        for (view, name) in [(View::Home, "Home"), (View::History, "History"), (View::Stats, "Stats")] {
-            let style = if view == self.view {
-                Theme::bold(self.theme.accent).add_modifier(Modifier::UNDERLINED)
-            } else {
-                self.theme.dim()
-            };
-            x = pen.put(x, 0, name, style) + 2;
-        }
-        if !self.filter.is_empty() && self.view != View::Stats {
-            x = pen.put(x + 1, 0, &format!("/{}", self.filter), Theme::fg(self.theme.accent));
-        }
-        if self.show_archived && self.view == View::Home {
-            pen.put(x + 2, 0, "+archived", self.theme.dim());
-        }
-        let today = day_text(self.ctx.cal().date_of(self.ctx.now));
-        pen.right(pen.width.saturating_sub(1), 0, &today, self.theme.dim());
-    }
+    // The chrome.
 
-    /// The running timer, today's total, goal, pomodoro, and the sync result.
-    fn status_line(&self, pen: &mut Pen, y: usize) {
+    /// `snip`, the timer, and on the right today's total and the sync result
+    /// (on Stats: the scope and the range).
+    fn top_line(&self, pen: &mut Pen, y: usize) {
+        let t = &self.theme;
         let st = &self.status;
+        let (dim, text) = (t.dim(), t.text());
         let colour = self.state_colour();
-        let clock = parse::clock(st.session_seconds);
-        let mut spans: Vec<Span> = Vec::new();
+        let gap = || Span::raw("  ");
+        let mut left: Vec<Span> = vec![Span::styled(" snip ", t.badge(t.accent)), gap()];
         match (&st.state, &st.entry) {
             (TimerState::Running, Some(entry)) => {
-                spans.push(Span::styled(format!("▶ {}  {clock}", entry.name), Theme::bold(colour)));
+                left.push(Span::styled("▶ running", Theme::bold(colour)));
+                left.push(gap());
+                left.push(Span::styled(entry.name.clone(), text));
+                left.push(gap());
+                left.push(Span::styled(clock(st.interval_seconds), text.add_modifier(Modifier::BOLD)));
             }
             (TimerState::Paused, Some(entry)) => {
-                spans.push(Span::styled(format!("‖ {}  {clock}", entry.name), Theme::fg(colour)));
+                left.push(Span::styled("‖ paused", Theme::bold(colour)));
+                left.push(gap());
+                left.push(Span::styled(entry.name.clone(), text));
             }
-            _ => spans.push(Span::styled("■ idle", self.theme.dim())),
+            _ => left.push(Span::styled("■ idle", dim)),
         }
         if st.stale {
-            spans.push(Span::styled("  stale", Theme::bold(self.theme.stale)));
+            left.push(gap());
+            left.push(Span::styled("stale", Theme::bold(t.stale)));
         }
-        spans.push(Span::styled(format!("   today {}", parse::human(st.today_seconds)), Theme::plain()));
-        if let Some(goal) = &st.goal {
-            let done = if goal.met { " ✓" } else { "" };
-            spans.push(Span::styled(
-                format!("   goal {}/{}{done}", parse::human(goal.done_seconds), parse::human(goal.target_seconds)),
-                if goal.met { Theme::fg(self.theme.running) } else { Theme::plain() },
-            ));
+        if st.entry.is_some() && self.view == View::Home {
+            left.push(gap());
+            left.push(Span::styled(format!("session {}", clock(st.session_seconds)), dim));
         }
         if let Some(p) = &st.pomodoro {
-            let phase = if p.phase == Phase::Break { "break" } else { "work" };
-            spans.push(if p.due {
+            left.push(gap());
+            left.push(if p.due {
                 let ask = if p.phase == Phase::Work { "break?" } else { "back to work?" };
-                Span::styled(format!("   {ask} press {}", self.keys.key(Action::Break)), Theme::bold(self.theme.due))
+                Span::styled(format!("{ask} press {}", self.keys.key(Action::Break)), Theme::bold(t.due))
             } else {
-                Span::styled(format!("   {phase} {}", parse::clock(p.remaining_seconds)), Theme::plain())
+                let phase = if p.phase == Phase::Break { "break" } else { "work" };
+                Span::styled(format!("{phase} {} left", clock(p.remaining_seconds)), dim)
             });
         }
-        let label = if self.syncing { Some("syncing…".to_string()) } else { self.sync_label.clone() };
-        let reserved = label.as_ref().map_or(0, |l| cells(l) + 2);
-        pen.line(1, y, &Line::from(spans), pen.width.saturating_sub(2 + reserved));
-        if let Some(label) = label {
-            let style = if label == "synced" || label.starts_with("synced") || self.syncing {
-                self.theme.dim()
-            } else {
-                Theme::fg(self.theme.paused)
+
+        let mut right: Vec<Span> = Vec::new();
+        if self.view == View::Stats && !self.zen {
+            let on = text.bg(t.selection).add_modifier(Modifier::BOLD);
+            let pick = |label: String, active: bool| {
+                if active {
+                    Span::styled(format!(" {label} "), on)
+                } else {
+                    Span::styled(format!(" {label} "), dim)
+                }
             };
-            pen.right(pen.width.saturating_sub(1), y, &label, style);
+            let (scope, name) = &self.scopes[self.scope_selected];
+            let short: String = name.chars().take(18).collect();
+            // On a narrow terminal only what is selected is named.
+            let wide = pen.width >= 110;
+            right.push(Span::styled("scope", dim));
+            if wide || *scope == Scope::All {
+                right.push(pick("all".into(), *scope == Scope::All));
+            }
+            if wide || matches!(scope, Scope::Tag(_)) {
+                let tag = matches!(scope, Scope::Tag(_));
+                right.push(pick(if tag { short.clone() } else { "#tag".into() }, tag));
+            }
+            if wide || matches!(scope, Scope::Entry(_)) {
+                let entry = matches!(scope, Scope::Entry(_));
+                right.push(pick(if entry { short.clone() } else { "entry".into() }, entry));
+            }
+            right.push(Span::styled(" range", dim));
+            for range in Range::ALL {
+                if wide || range == self.range {
+                    right.push(pick(range.name().into(), range == self.range));
+                }
+            }
+        } else {
+            right.push(Span::styled(format!("today {}", clock(st.today_seconds)), dim));
+            let label = if self.syncing { Some("syncing…".to_string()) } else { self.sync_label.clone() };
+            if let Some(label) = label {
+                let fine = self.syncing || label.starts_with("synced");
+                right.push(gap());
+                right.push(Span::styled(label, if fine { dim } else { Theme::fg(t.stale) }));
+            }
         }
+        let right = Line::from(right);
+        let reserved = if right.width() + 24 <= pen.width {
+            pen.line(pen.width - 1 - right.width(), y, &right, right.width());
+            right.width() + 2
+        } else {
+            0
+        };
+        pen.line(1, y, &Line::from(left), pen.width.saturating_sub(2 + reserved));
     }
 
-    /// The input field, the last message, or a hint. Returns where the
-    /// terminal cursor belongs when a field is open.
+    /// The mode badge, then the open field, the last message, or key hints;
+    /// and where the list stands, at the right. Returns where the terminal
+    /// cursor belongs when a field is open.
     fn bottom_line(&self, pen: &mut Pen, y: usize) -> Option<(usize, usize)> {
-        match &self.mode {
-            Mode::Input(input) => {
-                let x = pen.put(1, y, &input.label, Theme::fg(self.theme.accent));
-                // Keep the end of a long text in view.
-                let room = pen.width.saturating_sub(x + 2);
-                let mut shown = input.text.as_str();
-                while cells(shown) > room {
-                    let mut chars = shown.chars();
-                    chars.next();
-                    shown = chars.as_str();
-                }
-                let end = pen.put(x, y, shown, Theme::plain());
-                return Some((end.min(pen.width - 1), y));
-            }
-            Mode::Goto => {
-                pen.put(1, y, "g", Theme::bold(self.theme.accent));
-                pen.put(4, y, "t home  h history  s stats  g top  e end", self.theme.dim());
-            }
-            _ => match &self.message {
-                Some((text, is_error)) => {
-                    let style = if *is_error { Theme::fg(self.theme.error) } else { Theme::plain() };
-                    pen.put_max(1, y, text, style, pen.width.saturating_sub(2));
-                }
-                None => {
-                    let key = |a: Action| self.keys.key(a);
-                    let hint = if self.zen {
-                        format!(
-                            "{} pause  {} break  {} note  {} leave",
-                            key(Action::Pause),
-                            key(Action::Break),
-                            key(Action::Note),
-                            key(Action::Zen)
-                        )
-                    } else {
-                        match self.view {
-                            View::Home => format!(
-                                "{} start  {} pause  {} stop  {} add  {} zen  {} menu  {} quit",
-                                key(Action::Start),
-                                key(Action::Pause),
-                                key(Action::Stop),
-                                key(Action::Add),
-                                key(Action::Zen),
-                                key(Action::Leader),
-                                key(Action::Quit)
-                            ),
-                            View::History => format!(
-                                "{} add  {} edit  {} delete  {} sessions  {} filter  {} undo",
-                                key(Action::Add),
-                                key(Action::Edit),
-                                key(Action::Delete),
-                                key(Action::Sessions),
-                                key(Action::Filter),
-                                key(Action::Undo)
-                            ),
-                            View::Stats => format!(
-                                "{}{}{}{} day  {} scope  1-5 range",
-                                key(Action::Left),
-                                key(Action::Down),
-                                key(Action::Up),
-                                key(Action::Right),
-                                key(Action::Scope)
-                            ),
-                        }
-                    };
-                    pen.put_max(1, y, &hint, self.theme.dim(), pen.width.saturating_sub(2));
-                }
+        let t = &self.theme;
+        let (badge, colour) = match &self.mode {
+            Mode::Normal => ("NOR", t.info),
+            Mode::Input(input) => match input.label.as_str() {
+                "/" => ("FND", t.accent),
+                ":" => ("CMD", t.accent),
+                _ => ("INS", t.good),
             },
+            Mode::EditInterval(_) => ("INS", t.good),
+            Mode::Goto => ("GTO", t.accent),
+            Mode::Leader => ("MNU", t.accent),
+            Mode::Help => ("HLP", t.accent),
+            Mode::Notes(_) => ("NTS", t.accent),
+            Mode::Confirm(..) | Mode::Stale | Mode::NotesDir(..) => ("ASK", t.accent),
+        };
+        let mut x = pen.put(1, y, &format!(" {badge} "), t.badge(colour)) + 2;
+
+        if let Mode::Input(input) = &self.mode {
+            x = pen.put(x, y, &input.label, Theme::fg(t.accent));
+            // Keep the end of a long text in view.
+            let room = pen.width.saturating_sub(x + 2);
+            let mut shown = input.text.as_str();
+            while cells(shown) > room {
+                let mut chars = shown.chars();
+                chars.next();
+                shown = chars.as_str();
+            }
+            let end = pen.put(x, y, shown, t.text());
+            return Some((end.min(pen.width - 1), y));
+        }
+
+        let place = match self.view {
+            _ if !matches!(self.mode, Mode::Normal) => String::new(),
+            View::Home if !self.home.is_empty() => format!("{}/{}", self.home_selected + 1, self.home.len()),
+            View::History if !self.history.is_empty() => {
+                format!("{}/{}", self.history_selected + 1, self.history.len())
+            }
+            View::Stats => format!("day starts {}", self.ctx.cfg.day_start),
+            _ => String::new(),
+        };
+        let limit = pen.width.saturating_sub(cells(&place) + 3);
+        pen.right(pen.width.saturating_sub(1), x + 8, y, &place, t.dim());
+
+        if let Some((message, is_error)) = &self.message {
+            let style = if *is_error { Theme::fg(t.error) } else { t.text() };
+            pen.put_max(x, y, message, style, limit.saturating_sub(x));
+            return None;
+        }
+        let key = |a: Action| self.keys.key(a).to_string();
+        let hints: Vec<(String, &str)> = match (&self.mode, self.view) {
+            (Mode::Goto, _) => [("t", "home"), ("h", "history"), ("s", "stats"), ("g", "top"), ("e", "end")]
+                .map(|(k, label)| (k.to_string(), label))
+                .to_vec(),
+            (Mode::EditInterval(_), _) => {
+                vec![("tab".into(), "next field"), ("enter".into(), "save"), ("esc".into(), "cancel")]
+            }
+            (Mode::Normal, View::Home) => vec![
+                (key(Action::Start), "start"),
+                (key(Action::Pause), "pause"),
+                (key(Action::Stop), "stop"),
+                (key(Action::Add), "add"),
+                (key(Action::Note), "note"),
+                (key(Action::Zen), "zen"),
+                (key(Action::Filter), "filter"),
+                (key(Action::Goto), "goto"),
+                (key(Action::Leader), "menu"),
+            ],
+            (Mode::Normal, View::History) => vec![
+                (key(Action::Edit), "edit"),
+                (key(Action::Add), "add manual"),
+                (key(Action::Delete), "delete"),
+                (key(Action::Undo), "undo"),
+                (key(Action::Sessions), "sessions"),
+                (key(Action::Filter), "filter"),
+                (key(Action::Goto), "goto"),
+            ],
+            (Mode::Normal, View::Stats) => vec![
+                (
+                    format!("{} {} {} {}", key(Action::Left), key(Action::Down), key(Action::Up), key(Action::Right)),
+                    "move day",
+                ),
+                (key(Action::Scope), "scope"),
+                ("1-5".into(), "range"),
+                (key(Action::Start), "open day in history"),
+                (key(Action::Goto), "goto"),
+            ],
+            (Mode::Leader, _) => {
+                vec![("s".into(), "sync"), ("p".into(), "pomodoro"), ("a".into(), "archived"), ("?".into(), "help")]
+            }
+            (Mode::Confirm(..), _) => vec![("y".into(), "delete"), ("n".into(), "cancel")],
+            (Mode::Stale, _) => vec![("k".into(), "keep"), ("s".into(), "stop now"), ("t".into(), "stop at a time")],
+            (Mode::NotesDir(..), _) => {
+                vec![("c".into(), "create it"), ("d".into(), "use the default"), ("esc".into(), "cancel")]
+            }
+            (Mode::Notes(_), _) => vec![
+                (format!("{} {}", key(Action::Down), key(Action::Up)), "move"),
+                (key(Action::Start), "open"),
+                (key(Action::Back), "close"),
+            ],
+            _ => vec![("any key".into(), "close")],
+        };
+        for (keys, label) in hints {
+            if x + cells(&keys) + 1 + cells(label) > limit {
+                break;
+            }
+            x = pen.put(x, y, &keys, Theme::fg(t.accent));
+            x = pen.put(x + 1, y, label, t.text()) + 2;
         }
         None
     }
 
+    /// A goal's bar: green and ticked when met, the accent colour up to where
+    /// it stands otherwise.
+    fn goal_bar(&self, pen: &mut Pen, x: usize, y: usize, goal: &GoalProgress, width: usize) -> usize {
+        let t = &self.theme;
+        if goal.met {
+            return pen.put(x, y, &"█".repeat(width), Theme::fg(t.good));
+        }
+        let done = filled(goal.done_seconds, goal.target_seconds, width);
+        let x = pen.put(x, y, &"█".repeat(done), Theme::fg(t.accent));
+        pen.put(x, y, &"░".repeat(width - done), Theme::fg(t.border))
+    }
+
     // Home.
 
-    fn home(&self, pen: &mut Pen, (top, bottom): (usize, usize)) {
+    fn home(&self, pen: &mut Pen, body: Area) {
+        let t = &self.theme;
+        let (dim, text) = (t.dim(), t.text());
         let detail = pen.width >= MIN_WIDTH && pen.height >= MIN_HEIGHT;
-        let list_width = if detail { (pen.width * 55 / 100).max(34) } else { pen.width };
-        let dim = self.theme.dim();
+        let list_width = if detail { body.w * 5 / 9 } else { body.w };
+        let archived = self.summaries.iter().filter(|e| e.archived).count();
+        let info = if self.filter.is_empty() {
+            format!("{} · sorted by recent", self.home.len())
+        } else {
+            format!("/{} · {} of {}", self.filter, self.home.len(), self.summaries.len())
+        };
+        let list = Area { w: list_width, ..body };
+        let inner = pen.panel(list, "Entries", &info, t.border, text.add_modifier(Modifier::BOLD), t);
+        if detail {
+            let side = Area { x: body.x + list_width + 1, w: body.w - list_width - 1, ..body };
+            self.detail(pen, side);
+        }
+        if inner.h == 0 {
+            return;
+        }
         if self.home.is_empty() {
-            let text = if self.summaries.is_empty() {
+            let message = if self.summaries.is_empty() {
                 format!("No entries yet. Press {} to add one.", self.keys.key(Action::Add))
             } else {
                 "No entry matches.".to_string()
             };
-            pen.put(3, top + 1, &text, dim);
+            pen.put_max(inner.x, inner.y, &message, dim, inner.w);
             return;
         }
-        let today_end = list_width.saturating_sub(10);
-        pen.put(3, top, "entry", dim);
-        pen.right(today_end, top, "today", dim);
-        pen.put(today_end + 2, top, "goal", dim);
 
-        let rows = bottom.saturating_sub(top + 1);
+        // Columns, from the right: goal, today, tag; the name takes the rest.
+        let goal_w = if inner.w >= 44 { 15 } else { 0 };
+        let today_end = inner.right() - goal_w;
+        let tag_w = if inner.w >= 62 { 12 } else { 0 };
+        let tag_x = today_end.saturating_sub(9 + tag_w);
+        let name_x = inner.x + 2;
+        let name_room = tag_x.saturating_sub(name_x + 1);
+        pen.put(name_x, inner.y, "name", dim);
+        if tag_w > 0 {
+            pen.put(tag_x, inner.y, "tag", dim);
+        }
+        pen.right(today_end, name_x + 5, inner.y, "today", dim);
+        if goal_w > 0 {
+            pen.put(today_end + 2, inner.y, "goal", dim);
+        }
+
+        let footer = usize::from(archived > 0 && inner.h >= 5);
+        let rows = inner.h.saturating_sub(1 + footer);
         let offset = (self.home_selected + 1).saturating_sub(rows);
         let current = self.status.entry.as_ref().map(|e| e.id.as_str());
         for (row, &index) in self.home.iter().enumerate().skip(offset).take(rows) {
             let entry = &self.summaries[index];
-            let y = top + 1 + row - offset;
+            let y = inner.y + 1 + row - offset;
             let selected = row == self.home_selected;
-            let is_current = current == Some(entry.id.as_str());
             if selected {
-                pen.put(0, y, "▌", Theme::fg(self.theme.accent));
+                pen.fill(inner.x - 1, y, inner.w + 2, t.selection);
             }
-            let mut style = Theme::plain();
-            if is_current {
+            if current == Some(entry.id.as_str()) {
                 let glyph = if self.status.state == TimerState::Running { "▶" } else { "‖" };
-                pen.put(1, y, glyph, Theme::fg(self.state_colour()));
-                style = Theme::fg(self.state_colour());
-            } else if entry.archived {
-                style = dim;
+                pen.put(inner.x, y, glyph, Theme::fg(self.state_colour()));
             }
+            let mut style = if entry.archived { dim } else { text };
             if selected {
                 style = style.add_modifier(Modifier::BOLD);
             }
-            let name_room = today_end.saturating_sub(12);
-            let mut x = pen.put_max(3, y, &entry.name, style, name_room);
-            if entry.archived {
-                x = pen.put_max(x + 1, y, "(archived)", dim, name_room.saturating_sub(x - 2));
+            let end = pen.put_max(name_x, y, &entry.name, style, name_room);
+            if entry.archived && end + 11 <= name_x + name_room {
+                pen.put(end + 1, y, "(archived)", dim);
             }
-            if !entry.tags.is_empty() && x + 2 < 3 + name_room {
-                pen.put_max(x + 2, y, &tag_text(&entry.tags), dim, 3 + name_room - x - 2);
+            if tag_w > 0 {
+                pen.put_max(tag_x, y, &tag_text(&entry.tags), Theme::fg(t.tag), tag_w);
             }
-            let today = if entry.today_seconds > 0 { parse::human(entry.today_seconds) } else { "·".into() };
-            pen.right(today_end, y, &today, if entry.today_seconds > 0 { Theme::plain() } else { dim });
-            if let Some(goal) = &entry.goal {
-                let colour = if goal.met { self.theme.running } else { self.theme.accent };
-                let end =
-                    pen.put(today_end + 2, y, &meter(goal.done_seconds, goal.target_seconds, 5), Theme::fg(colour));
-                if goal.met {
-                    pen.put(end + 1, y, "✓", Theme::fg(colour));
+            let today_style = if entry.today_seconds > 0 { text } else { dim };
+            pen.right(today_end, name_x, y, &clock(entry.today_seconds), today_style);
+            if goal_w > 0 {
+                let x = today_end + 2;
+                match &entry.goal {
+                    Some(goal) => {
+                        let end = self.goal_bar(pen, x, y, goal, 8);
+                        let target = minutes_text(goal.target_seconds / 60);
+                        if goal.met {
+                            pen.put_max(end + 1, y, &format!("{target} ✓"), Theme::fg(t.good), goal_w - 11);
+                        } else {
+                            pen.put_max(end + 1, y, &target, text, goal_w - 11);
+                        }
+                    }
+                    None => {
+                        pen.put(x, y, "no goal", dim);
+                    }
                 }
             }
         }
-        if detail {
-            for y in top..bottom {
-                pen.put(list_width, y, "│", dim);
-            }
-            self.detail(pen, list_width + 2, top, bottom);
+        if footer == 1 {
+            let leader = self.keys.key(Action::Leader);
+            let note = if self.show_archived {
+                format!("{archived} archived shown · {leader} a to hide")
+            } else {
+                format!("{archived} archived · {leader} a to show")
+            };
+            pen.put_max(inner.x, inner.bottom() - 1, &note, dim, inner.w);
         }
     }
 
-    fn detail(&self, pen: &mut Pen, x: usize, top: usize, bottom: usize) {
-        let Some(entry) = self.selected() else { return };
-        let dim = self.theme.dim();
-        let room = pen.width.saturating_sub(x + 1);
-        let mut lines: Vec<Line> = vec![Line::styled(entry.name.clone(), Theme::bold(self.theme.accent))];
-        let mut sub = tag_text(&entry.tags);
-        if entry.archived {
-            sub = format!("{sub} archived").trim().to_string();
+    fn detail(&self, pen: &mut Pen, area: Area) {
+        let t = &self.theme;
+        let (dim, text) = (t.dim(), t.text());
+        let Some(entry) = self.selected() else {
+            pen.panel(area, "", "", t.border_dim, text, t);
+            return;
+        };
+        let inner = pen.panel(area, &entry.name, "", t.border_dim, text.add_modifier(Modifier::BOLD), t);
+        if inner.h == 0 {
+            return;
         }
-        lines.push(Line::styled(sub, dim));
-        lines.push(Line::default());
-        let field =
-            |label: &str, value: String| Line::from(vec![Span::styled(format!("{label:<8}"), dim), Span::raw(value)]);
-        lines.push(field("today", parse::human(entry.today_seconds)));
-        lines.push(field("week", parse::human(entry.week_seconds)));
-        lines.push(field("total", parse::human(entry.total_seconds)));
+        let tz = &self.ctx.tz;
+        let own: Vec<_> = self.data.intervals.iter().filter(|i| i.entry_id == entry.id).cloned().collect();
         let days = |n: u32| if n == 1 { "1 day".to_string() } else { format!("{n} days") };
-        lines.push(field("streak", format!("{} (longest {})", days(entry.streak.current), days(entry.streak.longest))));
-        if let Some(goal) = &entry.goal {
-            let colour = if goal.met { self.theme.running } else { self.theme.accent };
-            lines.push(Line::from(vec![
-                Span::styled(format!("{:<8}", "goal"), dim),
-                Span::styled(meter(goal.done_seconds, goal.target_seconds, 10), Theme::fg(colour)),
-                Span::raw(format!(" {}", goal_text(goal))),
-            ]));
-            if let Some(streak) = goal.streak.filter(|&s| s > 0) {
-                lines.push(field("", format!("goal streak {streak}")));
+        let since = own.first().map_or("never".to_string(), |i| parse::local(i.start, tz, "%b %d"));
+        let streak_style = if entry.streak.current > 0 { Theme::fg(t.good) } else { text };
+
+        // Two columns of label and value.
+        let half = (inner.w.saturating_sub(3)) / 2;
+        let grid: [[(&str, String, Style); 2]; 3] = [
+            [("today", clock(entry.today_seconds), text), ("streak", days(entry.streak.current), streak_style)],
+            [
+                (if half >= 18 { "this week" } else { "week" }, clock(entry.week_seconds), text),
+                ("longest", days(entry.streak.longest), text),
+            ],
+            [("total", clock(entry.total_seconds), text), ("since", since, text)],
+        ];
+        let mut y = inner.y;
+        for row in &grid {
+            if y >= inner.bottom() {
+                return;
+            }
+            for (column, (label, value, style)) in row.iter().enumerate() {
+                let x = inner.x + column * (half + 3);
+                let end = if column == 0 { x + half } else { inner.right() };
+                pen.put_max(x, y, label, dim, half);
+                pen.right(end, x + cells(label) + 1, y, value, *style);
+            }
+            y += 1;
+        }
+        y += 1;
+
+        if let (Some(goal), true) = (&entry.goal, y + 1 < inner.bottom()) {
+            let per = if goal.period == Period::Week { "week" } else { "day" };
+            let heading = format!("goal · {} per {per}", minutes_text(goal.target_seconds / 60));
+            pen.put_max(inner.x, y, &heading, dim, inner.w);
+            let done = format!(" {}{}", clock(goal.done_seconds), if goal.met { " ✓" } else { "" });
+            let width = inner.w.saturating_sub(cells(&done)).min(24);
+            let end = self.goal_bar(pen, inner.x, y + 1, goal, width);
+            pen.put(end, y + 1, &done, text);
+            y += 3;
+        }
+
+        // The footer names where the notes are.
+        let bottom = inner.bottom().saturating_sub(1);
+        if y < bottom {
+            pen.put_max(inner.x, y, "recent sessions", dim, inner.w);
+            y += 1;
+            let sessions = stats::sessions(&own, self.ctx.cfg.session_gap_ms(), self.ctx.now);
+            if sessions.is_empty() && y < bottom {
+                pen.put(inner.x, y, "none yet", dim);
+            }
+            let today = self.ctx.cal().date_of(self.ctx.now);
+            for session in sessions.iter().rev() {
+                if y >= bottom {
+                    break;
+                }
+                let day = if self.ctx.cal().date_of(session.start) == today {
+                    "today".to_string()
+                } else {
+                    parse::local(session.start, tz, "%a %d")
+                };
+                let end = if session.running { "now".to_string() } else { parse::local(session.end, tz, "%H:%M") };
+                pen.put(inner.x, y, &day, text);
+                pen.put_max(inner.x + 8, y, &format!("{} – {end}", parse::local(session.start, tz, "%H:%M")), text, 13);
+                pen.right(inner.right(), inner.x + 22, y, &clock(session.seconds), text);
+                y += 1;
             }
         }
-        if let Some(dir) = &entry.notes_dir {
-            lines.push(field("notes", dir.clone()));
-        }
-        lines.push(Line::default());
-        lines.push(Line::styled("recent sessions", dim));
-        let own: Vec<_> = self.data.intervals.iter().filter(|i| i.entry_id == entry.id).cloned().collect();
-        let sessions = stats::sessions(&own, self.ctx.cfg.session_gap_ms(), self.ctx.now);
-        if sessions.is_empty() {
-            lines.push(Line::styled("none yet", dim));
-        }
-        for session in sessions.iter().rev() {
-            let tz = &self.ctx.tz;
-            let end = if session.running { "now  ".to_string() } else { parse::local(session.end, tz, "%H:%M") };
-            lines.push(Line::from(vec![
-                Span::raw(format!(
-                    "{}  {}–{end}",
-                    parse::local(session.start, tz, "%a %d %b"),
-                    parse::local(session.start, tz, "%H:%M")
-                )),
-                Span::raw(format!("  {:>7}", parse::human(session.seconds))),
-            ]));
-        }
-        for (i, line) in lines.iter().enumerate().take(bottom.saturating_sub(top)) {
-            pen.line(x, top + i, line, room);
+        if inner.h >= 6 {
+            if let Some(full) = self.data.entry(&entry.id) {
+                let dir = notes::dir_for(full, &self.ctx.cfg, &self.data_dir);
+                let count = notes::list(&dir.dir, &self.ctx.cfg).len();
+                let place = match (&full.notes_dir, self.ctx.cfg.notes.dirs.get(&full.slug)) {
+                    (_, Some(over)) => over.clone(),
+                    (Some(linked), None) => linked.clone(),
+                    (None, None) => "default folder".to_string(),
+                };
+                let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
+                pen.put_max(inner.x, inner.bottom() - 1, &format!("notes · {place} · {files}"), dim, inner.w);
+            }
         }
     }
 
     // History.
 
-    fn history(&self, pen: &mut Pen, (top, bottom): (usize, usize)) {
-        let dim = self.theme.dim();
+    fn history(&self, pen: &mut Pen, body: Area) {
+        let t = &self.theme;
+        let (dim, text) = (t.dim(), t.text());
         let tz = &self.ctx.tz;
+        let cal = self.ctx.cal();
+        let now = self.ctx.now;
         let kind = if self.history_sessions { "sessions" } else { "intervals" };
-        pen.put(3, top, &format!("{kind}, newest first"), dim);
-        if self.history.is_empty() {
-            pen.put(3, top + 2, "Nothing tracked yet.", dim);
+        let whose = if self.filter.is_empty() { "all entries".to_string() } else { format!("/{}", self.filter) };
+        let info = format!("{kind} · {whose} · {}", self.history.len());
+        let inner = pen.panel(body, "History", &info, t.border, text.add_modifier(Modifier::BOLD), t);
+        if inner.h == 0 {
             return;
         }
-        let rows = bottom.saturating_sub(top + 1);
-        let offset = (self.history_selected + 1).saturating_sub(rows);
-        for (row, item) in self.history.iter().enumerate().skip(offset).take(rows) {
-            let y = top + 1 + row - offset;
-            let selected = row == self.history_selected;
-            if selected {
-                pen.put(0, y, "▌", Theme::fg(self.theme.accent));
+        if self.history.is_empty() {
+            pen.put_max(inner.x, inner.y, "Nothing tracked yet.", dim, inner.w);
+            return;
+        }
+        let facts = |row: &HistRow| match row {
+            HistRow::Interval { interval, .. } => {
+                (interval.start, interval.end_or(now), interval.millis(now) / 1000, interval.end.is_none())
             }
-            let (entry_id, start, end, seconds, running) = match item {
-                HistRow::Interval { interval, .. } => (
-                    &interval.entry_id,
-                    interval.start,
-                    interval.end_or(self.ctx.now),
-                    interval.millis(self.ctx.now) / 1000,
-                    interval.end.is_none(),
-                ),
-                HistRow::Session(s) => (&s.entry_id, s.start, s.end, s.seconds, s.running),
-            };
-            let colour = if running { Theme::fg(self.theme.running) } else { Theme::plain() };
-            let style = if selected { colour.add_modifier(Modifier::BOLD) } else { colour };
-            let end_text = if running { "now  ".to_string() } else { parse::local(end, tz, "%H:%M") };
-            let when =
-                format!("{}  {}–{end_text}", parse::local(start, tz, "%a %d %b"), parse::local(start, tz, "%H:%M"));
-            pen.put(3, y, &when, style);
-            pen.right(36, y, &parse::human(seconds), style);
-            let name = self.data.entry(entry_id).map_or("?", |e| e.name.as_str());
-            let mut x = pen.put_max(38, y, name, style, pen.width.saturating_sub(38 + 2));
+            HistRow::Session(s) => (s.start, s.end, s.seconds, s.running),
+        };
+
+        // Rows under a header per day, newest day first.
+        enum Shown {
+            Day(Date, i64),
+            Gap,
+            Row(usize),
+        }
+        let roomy = inner.h >= 18;
+        let mut shown: Vec<Shown> = Vec::new();
+        let mut header = 0;
+        for (index, row) in self.history.iter().enumerate() {
+            let (start, _, seconds, _) = facts(row);
+            let day = cal.date_of(start);
+            match shown.get_mut(header) {
+                Some(Shown::Day(open, total)) if *open == day => *total += seconds,
+                _ => {
+                    if roomy && !shown.is_empty() {
+                        shown.push(Shown::Gap);
+                    }
+                    header = shown.len();
+                    shown.push(Shown::Day(day, seconds));
+                }
+            }
+            shown.push(Shown::Row(index));
+        }
+        let at = shown.iter().position(|s| matches!(s, Shown::Row(i) if *i == self.history_selected)).unwrap_or(0);
+        let offset = (at + 1).saturating_sub(inner.h);
+
+        // Columns, from the right: length, status, tag; the name takes the rest.
+        let length_end = inner.right() - 1;
+        let status_w = if inner.w >= 56 { 12 } else { 0 };
+        let status_x = length_end.saturating_sub(9 + status_w);
+        let tag_w = if inner.w >= 76 { 12 } else { 0 };
+        let tag_x = status_x.saturating_sub(tag_w + usize::from(tag_w > 0));
+        let name_x = inner.x + 16;
+        let name_room = tag_x.saturating_sub(name_x + 1);
+        let today = cal.date_of(now);
+        for (line, item) in shown.iter().enumerate().skip(offset).take(inner.h) {
+            let y = inner.y + line - offset;
             match item {
-                HistRow::Interval { interval, conflict } => {
-                    if interval.origin != Origin::Timer {
-                        x = pen.put(x + 2, y, interval.origin.as_str(), dim);
-                    }
-                    if *conflict {
-                        pen.put(x + 2, y, "overlaps", Theme::fg(self.theme.stale));
-                    }
+                Shown::Gap => {}
+                Shown::Day(day, total) => {
+                    let label = if *day == today { format!("{} · today", day_text(*day)) } else { day_text(*day) };
+                    pen.put_max(inner.x, y, &label, dim, inner.w);
+                    pen.right(length_end, inner.x + cells(&label) + 1, y, &clock(*total), dim);
                 }
-                HistRow::Session(s) if s.intervals > 1 => {
-                    pen.put(x + 2, y, &format!("{} intervals", s.intervals), dim);
+                Shown::Row(index) => {
+                    let row = &self.history[*index];
+                    let selected = *index == self.history_selected;
+                    if selected {
+                        pen.fill(inner.x - 1, y, inner.w + 2, t.selection);
+                    }
+                    let (start, end, seconds, running) = facts(row);
+                    let until = if running { "now".to_string() } else { parse::local(end, tz, "%H:%M") };
+                    pen.put(inner.x, y, &format!("{} – {until}", parse::local(start, tz, "%H:%M")), text);
+                    let entry = match row {
+                        HistRow::Interval { interval, .. } => self.data.entry(&interval.entry_id),
+                        HistRow::Session(s) => self.data.entry(&s.entry_id),
+                    };
+                    let name_style = if selected { text.add_modifier(Modifier::BOLD) } else { text };
+                    pen.put_max(name_x, y, entry.map_or("?", |e| e.name.as_str()), name_style, name_room);
+                    if tag_w > 0 {
+                        let tags = entry.map(|e| tag_text(&e.tags)).unwrap_or_default();
+                        pen.put_max(tag_x, y, &tags, Theme::fg(t.tag), tag_w);
+                    }
+                    if status_w > 0 {
+                        let (label, style) = match row {
+                            _ if running => ("running".to_string(), Theme::fg(t.running)),
+                            HistRow::Interval { conflict: true, .. } => ("overlaps".to_string(), Theme::fg(t.stale)),
+                            HistRow::Interval { interval, .. } => match interval.origin {
+                                Origin::Capped => ("capped".to_string(), Theme::fg(t.stale)),
+                                Origin::Manual => ("manual".to_string(), dim),
+                                Origin::Timer => (String::new(), dim),
+                            },
+                            HistRow::Session(s) if s.intervals > 1 => (format!("{} parts", s.intervals), dim),
+                            HistRow::Session(_) => (String::new(), dim),
+                        };
+                        pen.put_max(status_x, y, &label, style, status_w);
+                    }
+                    pen.right(length_end, name_x, y, &clock(seconds), text);
                 }
-                HistRow::Session(_) => {}
             }
         }
+    }
+
+    /// The interval editor: a field per line, the active one drawn as an
+    /// input. Returns where the terminal cursor belongs.
+    fn edit_form(&self, pen: &mut Pen, form: &EditForm) -> Option<(usize, usize)> {
+        let t = &self.theme;
+        let (dim, text) = (t.dim(), t.text());
+        let inner = pen.popup("Edit interval", 54, 6 + usize::from(form.capped), false, t);
+        if inner.h == 0 {
+            return None;
+        }
+        let value_x = inner.x + 8;
+        let room = inner.w.saturating_sub(8);
+        let mut cursor = None;
+        for (i, label) in ["entry", "start", "end"].iter().enumerate() {
+            let y = inner.y + i;
+            pen.put(inner.x, y, label, dim);
+            let value = &form.fields[i];
+            let mut end = if i == form.active {
+                // Keep the end of a long value in view.
+                let mut shown = value.as_str();
+                while cells(shown) + 3 > room {
+                    let mut chars = shown.chars();
+                    chars.next();
+                    shown = chars.as_str();
+                }
+                pen.fill(value_x, y, cells(shown) + 3, t.selection);
+                let end = pen.put(value_x + 1, y, shown, text);
+                pen.put(end, y, " ", Style::default().bg(t.text));
+                cursor = Some((end.min(pen.width.saturating_sub(1)), y));
+                end + 2
+            } else {
+                pen.put_max(value_x, y, value, text, room)
+            };
+            if value.trim() != form.was[i] && !form.was[i].is_empty() {
+                end = pen.put_max(
+                    end + 1,
+                    y,
+                    &format!("was {}", form.was[i]),
+                    dim,
+                    inner.right().saturating_sub(end + 1),
+                );
+            }
+            let _ = end;
+        }
+        let y = inner.y + 3;
+        pen.put(inner.x, y, "length", dim);
+        match self.check_form(form) {
+            Ok(check) => {
+                let seconds = (check.end.unwrap_or(self.ctx.now).max(check.start) - check.start) / 1000;
+                let end = pen.put(value_x, y, &clock(seconds), text);
+                pen.put_max(end + 1, y, "no overlap", Theme::fg(t.good), inner.right().saturating_sub(end + 1));
+            }
+            Err(e) => {
+                // Without the id the message ends on: the row is on screen.
+                let message = match e.message.rsplit_once(" (") {
+                    Some((before, id)) if id.len() == 9 && id.ends_with(')') => before,
+                    _ => e.message.as_str(),
+                };
+                pen.put_max(value_x, y, message, Theme::fg(t.error), room);
+            }
+        }
+        let mut y = y + 1;
+        if form.capped {
+            let note = format!("Capped at {} because the timer was left running.", self.ctx.cfg.stale_after);
+            pen.put_max(inner.x, y, &note, dim, inner.w);
+            y += 1;
+        }
+        let mut x = inner.x;
+        for (key, label) in [("tab", "next field"), ("enter", "save"), ("esc", "cancel")] {
+            x = pen.put(x, y + 1, key, Theme::fg(t.accent));
+            x = pen.put(x + 1, y + 1, label, text) + 2;
+        }
+        cursor
     }
 
     // Stats.
 
-    fn stats(&self, pen: &mut Pen, (top, bottom): (usize, usize)) {
+    fn stats(&self, pen: &mut Pen, body: Area) {
         let (Some(year), Some(ranged)) = (&self.year, &self.ranged) else { return };
-        let dim = self.theme.dim();
-        let accent = Theme::bold(self.theme.accent);
+        let t = &self.theme;
+        let (dim, text) = (t.dim(), t.text());
+        let bold = text.add_modifier(Modifier::BOLD);
         let cal = self.ctx.cal();
         let today = cal.date_of(self.ctx.now);
 
-        // Scope and range.
-        let mut x = pen.put(3, top, "scope ", dim);
-        x = pen.put_max(x, top, &self.scopes[self.scope_selected].1, accent, 30);
-        x = pen.put(x + 3, top, "range ", dim);
-        for range in Range::ALL {
-            let style = if range == self.range { accent } else { dim };
-            x = pen.put(x, top, range.name(), style) + 1;
+        // Activity: 53 weeks by 7 days, the current week last.
+        let activity = Area { h: body.h.min(11), ..body };
+        let info = format!("{} active days of {}", year.totals.active_days, year.days.len());
+        let inner = pen.panel(activity, "Activity", &info, t.border, bold, t);
+        if inner.h >= 8 {
+            let cell = if inner.w >= 5 + 53 * 2 { 2 } else { 1 };
+            let weeks = (inner.w.saturating_sub(5) / cell).min(53) as i64;
+            let grid = cal::add_days(self.grid_start(), (53 - weeks) * 7);
+            let level_of = |date: Date| year.days.iter().find(|d| d.day == date);
+            let map_x = inner.x + 5;
+            let map_y = inner.y + 1;
+            let mut label_end = 0;
+            for column in 0..weeks {
+                let first = cal::add_days(grid, column * 7);
+                let cx = map_x + column as usize * cell;
+                if (0..7).any(|r| cal::add_days(first, r).day() == 1) && cx >= label_end {
+                    let month = cal::add_days(first, 6).strftime("%b").to_string();
+                    label_end = pen.put_max(cx, inner.y, &month, dim, inner.right().saturating_sub(cx)) + 1;
+                }
+                for row in 0..7 {
+                    let date = cal::add_days(first, row);
+                    if date > today {
+                        continue;
+                    }
+                    let level = level_of(date).map_or(0, |d| d.level).min(4) as usize;
+                    let y = map_y + row as usize;
+                    if date == self.cursor {
+                        pen.put(cx, y, "▣", bold);
+                    } else {
+                        pen.put(cx, y, "■", Theme::fg(t.heat[level]));
+                    }
+                }
+            }
+            for row in [0, 2, 4, 6] {
+                let name = cal::add_days(grid, row).strftime("%a").to_string();
+                pen.put(inner.x, map_y + row as usize, &name, dim);
+            }
+
+            // Under the map: the day the cursor is on, and the legend.
+            let y = map_y + 7;
+            if y < inner.bottom() {
+                let seconds = level_of(self.cursor).map_or(0, |d| d.seconds);
+                let mut x = pen.put(inner.x, y, &day_text(self.cursor), bold) + 2;
+                x = pen.put(x, y, &clock(seconds), text) + 2;
+                let legend = inner.w >= 70;
+                let limit = inner.right().saturating_sub(if legend { 18 } else { 0 });
+                let mut per_entry: Vec<(&str, i64)> = Vec::new();
+                for session in &self.day_sessions {
+                    let name = self.data.entry(&session.entry_id).map_or("?", |e| e.name.as_str());
+                    match per_entry.iter_mut().find(|(n, _)| *n == name) {
+                        Some(found) => found.1 += session.seconds,
+                        None => per_entry.push((name, session.seconds)),
+                    }
+                }
+                per_entry.sort_by_key(|(_, seconds)| std::cmp::Reverse(*seconds));
+                let parts: Vec<String> = per_entry.iter().map(|(n, s)| format!("{n} {}", hours(*s))).collect();
+                let summary = if parts.is_empty() { "nothing tracked".to_string() } else { parts.join(" · ") };
+                pen.put_max(x, y, &summary, dim, limit.saturating_sub(x));
+                if legend {
+                    let mut x = pen.put(inner.right() - 17, y, "less ", dim);
+                    for colour in t.heat {
+                        x = pen.put(x, y, "■", Theme::fg(colour));
+                    }
+                    pen.put(x + 1, y, "more", dim);
+                }
+            }
         }
 
-        // The heatmap: 53 weeks by 7 days, the current week last.
-        let grid = self.grid_start();
-        let level_of = |date: Date| year.days.iter().find(|d| d.day == date);
-        let map_x = 7;
-        let map_y = top + 3;
-        let mut label_end = 0;
-        for column in 0..53 {
-            let first = cal::add_days(grid, column * 7);
-            let month_starts = (0..7).any(|r| cal::add_days(first, r).day() == 1);
-            let cx = map_x + column as usize;
-            if month_starts && cx >= label_end {
-                let month = cal::add_days(first, 6).strftime("%b").to_string();
-                label_end = pen.put(cx, top + 2, &month, dim) + 1;
-            }
-            for row in 0..7 {
-                let date = cal::add_days(first, row);
-                if date > today {
-                    continue;
-                }
-                let day = level_of(date);
-                let level = day.map_or(0, |d| d.level);
-                let glyph = ["·", "░", "▒", "▓", "█"][level as usize];
-                let mut style = if level == 0 { dim } else { Theme::fg(self.theme.heat) };
-                if date == self.cursor {
-                    style = Theme::bold(self.theme.accent).add_modifier(Modifier::REVERSED);
-                }
-                pen.put(cx, map_y + row as usize, glyph, style);
-            }
+        // Three panels of numbers for the chosen range.
+        let below = Area { y: activity.bottom(), h: body.h - activity.h, ..body };
+        if below.h < 4 {
+            return;
         }
-        for row in 0..7 {
-            let name = cal::add_days(grid, row).strftime("%a").to_string();
-            pen.put(3, map_y + row as usize, &name, dim);
-        }
-
-        // Beside the map: the selected day.
-        let side = map_x + 53 + 3;
-        let selected = level_of(self.cursor);
-        let day_line = format!("{} · {}", day_text(self.cursor), parse::human(selected.map_or(0, |d| d.seconds)));
-        if pen.width >= side + 20 {
-            pen.put_max(side, top + 2, &day_line, accent, pen.width - side - 1);
-            if self.day_sessions.is_empty() {
-                pen.put(side, map_y, "nothing tracked", dim);
-            }
-            for (i, session) in self.day_sessions.iter().enumerate().take(7) {
-                let name = self.data.entry(&session.entry_id).map_or("?", |e| e.name.as_str());
-                let text = format!(
-                    "{} {:>7}  {name}",
-                    parse::local(session.start, &self.ctx.tz, "%H:%M"),
-                    parse::human(session.seconds)
-                );
-                pen.put_max(side, map_y + i, &text, Theme::plain(), pen.width - side - 1);
-            }
+        let columns: usize = if below.w >= 96 {
+            3
+        } else if below.w >= 60 {
+            2
         } else {
-            pen.put_max(3, map_y + 7, &day_line, accent, pen.width.saturating_sub(4));
-        }
-
-        // Numbers for the chosen range.
-        let mut y = map_y + 9;
-        let t = &ranged.totals;
-        let pairs = |items: &[(&str, String)]| -> Line<'static> {
-            let mut spans = Vec::new();
-            for (label, value) in items {
-                spans.push(Span::styled(format!("{label} "), dim));
-                spans.push(Span::raw(format!("{value}   ")));
-            }
-            Line::from(spans)
+            1
         };
-        let room = pen.width.saturating_sub(4);
-        let lines = [
-            pairs(&[
-                ("today", parse::human(t.today_seconds)),
-                ("week", parse::human(t.week_seconds)),
-                ("30 days", parse::human(t.last_30_days_seconds)),
-                ("all time", parse::human(t.all_time_seconds)),
-            ]),
-            pairs(&[
-                ("per active day", parse::human(t.average_per_active_day_seconds)),
-                ("sessions", t.sessions.to_string()),
-                ("longest", parse::human(t.longest_session_seconds)),
-            ]),
-            pairs(&[
-                ("streak", format!("{} days", ranged.streak.current)),
-                ("longest", format!("{} days", ranged.streak.longest)),
-                ("active days", t.active_days.to_string()),
-            ]),
-        ];
-        for line in &lines {
-            if y < bottom {
-                pen.line(3, y, line, room);
+        let first_w = if columns == 3 { (below.w - 2) * 4 / 14 } else { (below.w - (columns - 1)) / columns };
+        let other_w = if columns == 3 { (below.w - 2 - first_w) / 2 } else { first_w };
+        let place = |n: usize| -> Area {
+            match n {
+                0 => Area { w: first_w, ..below },
+                1 => Area { x: below.x + first_w + 1, w: other_w, ..below },
+                _ => Area { x: below.x + first_w + other_w + 2, w: below.w - first_w - other_w - 2, ..below },
             }
-            y += 1;
-        }
-        if let (Some(goal), true) = (&ranged.goal, y < bottom) {
-            let colour = if goal.met { self.theme.running } else { self.theme.accent };
-            let x = pen.put(3, y, "goal ", dim);
-            let x = pen.put(x, y, &meter(goal.done_seconds, goal.target_seconds, 20), Theme::fg(colour));
-            let streak = goal.streak.unwrap_or(0);
-            let unit = if goal.period == Period::Week { "weeks" } else { "days" };
-            pen.put_max(x + 1, y, &format!("{}   streak {streak} {unit}", goal_text(goal)), Theme::plain(), room);
-            y += 1;
-        }
-        y += 1;
+        };
+        let pair = |pen: &mut Pen, inner: Area, y: usize, label: &str, value: &str, style: Style| {
+            if y < inner.bottom() {
+                pen.put_max(inner.x, y, label, dim, inner.w);
+                pen.right(inner.right(), inner.x + cells(label) + 1, y, value, style);
+            }
+        };
 
-        // Breakdown bars on the left, the weekday distribution on the right.
-        let (left, right) = self.breakdown(ranged);
-        let split = if pen.width >= 84 { pen.width / 2 } else { pen.width };
-        let heat = Theme::fg(self.theme.heat);
-        let draw_bars = |pen: &mut Pen, x: usize, room: usize, title: &str, rows: &[(String, i64)], y: usize| {
-            if y >= bottom || rows.is_empty() {
-                return;
+        let totals = &ranged.totals;
+        let inner = pen.panel(place(0), "Totals", "", t.border_dim, bold, t);
+        let range_label = match self.range {
+            Range::D7 => "last 7 days",
+            Range::D30 => "in range (30d)",
+            Range::D90 => "last 90 days",
+            Range::Y1 => "last year",
+            Range::All => "all time",
+        };
+        let rows = [
+            ("today", clock(totals.today_seconds)),
+            ("this week", clock(totals.week_seconds)),
+            ("last 30 days", clock(totals.last_30_days_seconds)),
+            (range_label, clock(totals.range_seconds)),
+            ("", String::new()),
+            ("per active day", clock(totals.average_per_active_day_seconds)),
+            ("longest session", clock(totals.longest_session_seconds)),
+            ("sessions", totals.sessions.to_string()),
+        ];
+        let mut y = inner.y;
+        for (label, value) in &rows {
+            // The range row repeats the one above it at 30 days.
+            if !(self.range == Range::D30 && *label == range_label) {
+                pair(pen, inner, y, label, value, text);
+                y += 1;
             }
-            pen.put(x, y, title, dim);
-            let label = rows.iter().map(|r| cells(&r.0)).max().unwrap_or(0).min(room / 2).max(3);
-            let largest = rows.iter().map(|r| r.1).max().unwrap_or(0);
-            let bar_room = room.saturating_sub(label + 12).clamp(4, 28);
-            for (i, (name, seconds)) in rows.iter().enumerate() {
-                let y = y + 1 + i;
-                if y >= bottom {
+        }
+
+        if columns >= 2 {
+            let inner = pen.panel(place(1), "Streaks and goals", "", t.border_dim, bold, t);
+            let days = |n: u32| if n == 1 { "1 day".to_string() } else { format!("{n} days") };
+            let streak = if ranged.streak.current > 0 { Theme::fg(t.good) } else { text };
+            pair(pen, inner, inner.y, "current streak", &days(ranged.streak.current), streak);
+            pair(pen, inner, inner.y + 1, "longest streak", &days(ranged.streak.longest), text);
+            let mut y = inner.y + 3;
+            if self.goals.is_empty() && y < inner.bottom() {
+                pen.put_max(inner.x, y, "no goals in this scope", dim, inner.w);
+            }
+            for goal in &self.goals {
+                if y + 1 >= inner.bottom() {
                     break;
                 }
-                pen.put_max(x, y, name, Theme::plain(), label);
-                pen.put(x + label + 1, y, &bar(*seconds, largest, bar_room), heat);
-                pen.right(x + label + 1 + bar_room + 9, y, &parse::human(*seconds), dim);
+                let p = &goal.progress;
+                // A long name gives way before the target does.
+                match goal.label.rsplit_once(" · ") {
+                    Some((name, target)) if cells(&goal.label) > inner.w => {
+                        let room = inner.w.saturating_sub(cells(target) + 3);
+                        let end = pen.put_max(inner.x, y, name, dim, room);
+                        pen.put_max(end, y, &format!(" · {target}"), dim, inner.right().saturating_sub(end));
+                    }
+                    _ => {
+                        pen.put_max(inner.x, y, &goal.label, dim, inner.w);
+                    }
+                }
+                let end = self.goal_bar(pen, inner.x, y + 1, p, 12);
+                let state = if p.met {
+                    pen.put(end + 1, y + 1, "✓", Theme::fg(t.good));
+                    let unit = if p.period == Period::Week { "weeks" } else { "days" };
+                    format!("met {} {unit} running", p.streak.unwrap_or(1).max(1))
+                } else {
+                    format!("{} of {}", hours(p.done_seconds), hours(p.target_seconds))
+                };
+                pen.right(inner.right(), inner.x + 15, y + 1, &state, text);
+                y += 3;
             }
-        };
-        let left_title =
-            if matches!(self.scopes[self.scope_selected].0, stats::Scope::All) { "by entry" } else { "entries" };
-        draw_bars(pen, 3, split.saturating_sub(5), left_title, &left, y);
-        if split < pen.width {
-            draw_bars(pen, split + 1, pen.width - split - 3, "by weekday", &right, y);
         }
-    }
 
-    fn breakdown(&self, ranged: &Stats) -> (Vec<(String, i64)>, Vec<(String, i64)>) {
-        let entries = ranged.by_entry.iter().take(7).map(|e| (e.name.clone(), e.seconds)).collect();
-        let weekdays = ranged.by_weekday.iter().map(|w| (w.weekday.to_string(), w.seconds)).collect();
-        (entries, weekdays)
+        if columns == 3 {
+            let inner = pen.panel(place(2), "Breakdown", "", t.border_dim, bold, t);
+            if inner.h == 0 {
+                return;
+            }
+            let bars = Theme::fg(t.info);
+            let room = (inner.h.saturating_sub(1) / 2).max(1);
+            let largest = ranged.by_entry.first().map_or(0, |e| e.seconds);
+            // The last pair of lines is "N more" when not everything fits.
+            let fits = if ranged.by_entry.len() > room { room.saturating_sub(1) } else { room };
+            let mut y = inner.y;
+            for share in ranged.by_entry.iter().take(fits) {
+                pen.put_max(inner.x, y, &share.name, text, inner.w.saturating_sub(10));
+                pen.right(inner.right(), inner.x, y, &hours(share.seconds), text);
+                let width = filled(share.seconds, largest, inner.w).max(1);
+                pen.put(inner.x, y + 1, &"█".repeat(width), bars);
+                y += 2;
+            }
+            if ranged.by_entry.len() > fits && y < inner.bottom().saturating_sub(1) {
+                let rest: i64 = ranged.by_entry.iter().skip(fits).map(|e| e.seconds).sum();
+                pen.put(inner.x, y, &format!("{} more", ranged.by_entry.len() - fits), dim);
+                pen.right(inner.right(), inner.x, y, &hours(rest), dim);
+            }
+            if ranged.by_entry.is_empty() {
+                pen.put_max(inner.x, inner.y, "nothing in this range", dim, inner.w);
+            }
+            let y = inner.bottom() - 1;
+            let most = ranged.by_weekday.iter().map(|w| w.seconds).max().unwrap_or(0);
+            let mut x = pen.put(inner.x, y, "by weekday", dim) + 1;
+            for day in &ranged.by_weekday {
+                let initial = day.weekday[..1].to_uppercase();
+                x = pen.put(x, y, &initial, text);
+                let spark = if day.seconds <= 0 || most <= 0 { " " } else { SPARKS[filled(day.seconds, most, 7)] };
+                x = pen.put(x, y, spark, bars) + 1;
+            }
+        }
     }
 
     // Zen.
 
     fn zen(&self, pen: &mut Pen) {
+        let t = &self.theme;
         let st = &self.status;
-        let colour = self.state_colour();
+        let (dim, text) = (t.dim(), t.text());
         let paused = st.state != TimerState::Running;
         let due = st.pomodoro.as_ref().filter(|p| p.due);
-        let clock = match &st.pomodoro {
+        let shown = match &st.pomodoro {
             // A phase that is over shows its full length; the overrun is below.
-            Some(p) if p.due => parse::clock(p.length_seconds),
-            Some(p) => parse::clock(p.remaining_seconds),
-            None => parse::clock(st.session_seconds),
+            Some(p) if p.due => clock_padded(p.length_seconds),
+            Some(p) => clock_padded(p.remaining_seconds),
+            None => clock(st.session_seconds),
         };
-        let mut style = Theme::fg(colour);
-        if paused && due.is_none() {
-            style = style.add_modifier(Modifier::DIM);
+        let colour = match (due, paused) {
+            (Some(_), _) => t.due,
+            (None, true) => t.dim,
+            (None, false) => t.text,
+        };
+        let centre = |pen: &mut Pen, y: usize, line: &Line| {
+            let width = line.width().min(pen.width);
+            pen.line((pen.width - width) / 2, y, line, width);
+        };
+
+        // The largest digits that leave room for the lines around them.
+        let rows = pixels(&shown);
+        let across = rows[0].len();
+        // A pixel is three columns by one row, as near to square as cells get.
+        let scale = [(6, 2), (3, 1), (2, 1)]
+            .into_iter()
+            .find(|(w, h)| across * w + 4 <= pen.width && 5 * h + 9 <= pen.height && (*h == 1 || pen.height >= 44));
+        let clock_height = scale.map_or(1, |(_, h)| 5 * h);
+        let top = pen.height.saturating_sub(clock_height + 7) / 2;
+
+        let mut name = vec![Span::styled(st.entry.as_ref().map_or("", |e| e.name.as_str()).to_string(), text)];
+        if let Some(p) = &st.pomodoro {
+            let round = p.completed % self.ctx.cfg.pomodoro.long_break_every + u32::from(p.phase == Phase::Work);
+            name.push(Span::styled(
+                format!(" · pomodoro {} of {}", round.max(1), self.ctx.cfg.pomodoro.long_break_every),
+                dim,
+            ));
         }
-        let rows = big(&clock);
-        let clock_width = cells(&rows[0]);
-        let centre = |pen: &mut Pen, y: usize, text: &str, style: Style| {
-            let width = cells(text).min(pen.width);
-            pen.put_max((pen.width - width) / 2, y, text, style, pen.width);
-        };
-        let top = pen.height.saturating_sub(11) / 2;
-        let name = st.entry.as_ref().map_or("", |e| e.name.as_str());
-        centre(pen, top, name, Theme::bold(Color::Reset));
-        if clock_width + 2 <= pen.width {
-            for (i, row) in rows.iter().enumerate() {
-                centre(pen, top + 2 + i, row, style);
+        centre(pen, top, &Line::from(name));
+
+        let clock_y = top + 2;
+        match scale {
+            Some((wide, tall)) => {
+                let x = (pen.width - across * wide) / 2;
+                for (r, row) in rows.iter().enumerate() {
+                    for (c, pixel) in row.chars().enumerate() {
+                        if pixel != '1' {
+                            continue;
+                        }
+                        for dy in 0..tall {
+                            pen.put(x + c * wide, clock_y + r * tall + dy, &"█".repeat(wide), Theme::fg(colour));
+                        }
+                    }
+                }
             }
+            None => centre(pen, clock_y, &Line::styled(shown.clone(), Theme::bold(colour))),
+        }
+
+        let below = clock_y + clock_height + 1;
+        let key = self.keys.key(Action::Break).to_string();
+        let mut spans: Vec<Span> = Vec::new();
+        if let Some(p) = due {
+            spans.push(Span::styled(format!("+{} over", clock_padded(-p.remaining_seconds)), Theme::bold(t.due)));
+            let ask = if p.phase == Phase::Work {
+                let long = (p.completed + 1) % self.ctx.cfg.pomodoro.long_break_every == 0;
+                format!("  break for {} minutes?  ", self.ctx.cfg.break_ms(long) / 60_000)
+            } else {
+                "  back to work?  ".to_string()
+            };
+            spans.push(Span::styled(ask, text));
+            spans.push(Span::styled(format!(" {key} "), t.badge(t.due)));
         } else {
-            centre(pen, top + 4, &clock, style.add_modifier(Modifier::BOLD));
-        }
-        let key = self.keys.key(Action::Break);
-        let line = match (&st.pomodoro, &st.goal) {
-            (Some(p), _) if p.due => {
-                let ask = if p.phase == Phase::Work { "break?" } else { "back to work?" };
-                format!("+{}  {ask} press {key}", parse::clock(-p.remaining_seconds))
+            if st.stale {
+                spans.push(Span::styled("stale: running a long time  ", Theme::fg(t.stale)));
+            } else if st.pomodoro.as_ref().is_some_and(|p| p.phase == Phase::Break) {
+                spans.push(Span::styled("on a break  ", dim));
+            } else if paused {
+                spans.push(Span::styled("paused  ", Theme::fg(t.paused)));
             }
-            (Some(p), _) => {
-                let phase = if p.phase == Phase::Break { "break" } else { "work" };
-                format!("{phase} · pomodoro {}", p.completed + u32::from(p.phase == Phase::Work))
+            if let Some(goal) = &st.goal {
+                spans.push(Span::styled(format!("goal {}  ", minutes_text(goal.target_seconds / 60)), dim));
+                if goal.met {
+                    spans.push(Span::styled(format!("{} ✓", "█".repeat(12)), Theme::fg(t.good)));
+                } else {
+                    let done = filled(goal.done_seconds, goal.target_seconds, 12);
+                    spans.push(Span::styled("█".repeat(done), Theme::fg(t.accent)));
+                    spans.push(Span::styled("░".repeat(12 - done), Theme::fg(t.border)));
+                }
+                spans.push(Span::raw("  "));
             }
-            (None, Some(goal)) => format!("goal {}{}", goal_text(goal), if goal.met { " ✓" } else { "" }),
-            (None, None) => format!("today {}", parse::human(st.entry_today_seconds)),
-        };
-        let line_style = if due.is_some() { Theme::bold(self.theme.due) } else { self.theme.dim() };
-        centre(pen, top + 8, &line, line_style);
-        if st.stale {
-            centre(pen, top + 9, "stale: running a long time", Theme::fg(self.theme.stale));
-        } else if paused && due.is_none() && st.pomodoro.as_ref().is_none_or(|p| p.phase == Phase::Work) {
-            centre(pen, top + 9, "paused", Theme::fg(self.theme.paused));
+            spans.push(Span::styled(format!("today {}", clock(st.entry_today_seconds)), dim));
         }
+        centre(pen, below, &Line::from(spans));
+
+        // The few keys that do anything here, or the last message.
+        let y = pen.height - 1;
+        // Only what went wrong is worth the line: "paused" shows in the clock.
+        if let Some((message, true)) = &self.message {
+            centre(pen, y, &Line::styled(message.clone(), Theme::fg(t.error)));
+            return;
+        }
+        let mut hints = Vec::new();
+        if let Some(p) = due {
+            hints.push(format!("{key} {}", if p.phase == Phase::Work { "take the break" } else { "back to work" }));
+        }
+        hints.push(format!("{} {}", self.keys.key(Action::Pause), if paused { "resume" } else { "pause" }));
+        hints.push(format!("{} note", self.keys.key(Action::Note)));
+        hints.push(format!("{} leave", self.keys.key(Action::Zen)));
+        centre(pen, y, &Line::styled(hints.join("  "), dim));
     }
 
     // Popups.
 
-    fn popups(&self, pen: &mut Pen) {
-        let accent = Theme::bold(self.theme.accent);
-        let keyed = |key: &str, text: &str| {
-            Line::from(vec![Span::styled(format!("{key:<3}"), accent), Span::raw(text.to_string())])
+    fn popups(&self, pen: &mut Pen) -> Option<(usize, usize)> {
+        let t = &self.theme;
+        let text = t.text();
+        let accent = Theme::fg(t.accent);
+        let keyed = |key: &str, label: &str| {
+            Line::from(vec![Span::styled(format!("{key:<3}"), accent), Span::styled(label.to_string(), text)])
         };
         match &self.mode {
             Mode::Leader => {
                 let pomodoro = if self.status.pomodoro.is_some() { "pomodoro off" } else { "pomodoro on" };
                 let archived = if self.show_archived { "hide archived" } else { "show archived" };
                 let lines = [keyed("s", "sync"), keyed("p", pomodoro), keyed("a", archived), keyed("?", "help")];
-                let (x, y, w, _) = pen.popup("menu", 18, lines.len(), true, &self.theme);
-                for (i, line) in lines.iter().enumerate() {
-                    pen.line(x, y + i, line, w);
+                let inner = pen.popup("Menu", 18, lines.len(), true, t);
+                for (i, line) in lines.iter().enumerate().take(inner.h) {
+                    pen.line(inner.x, inner.y + i, line, inner.w);
                 }
             }
             Mode::Help => {
                 let rows: Vec<(String, &str)> =
                     ACTIONS.iter().map(|(action, _, _, help)| (self.keys.key(*action).to_string(), *help)).collect();
-                let (x, y, w, h) = pen.popup("keys", 62, rows.len(), false, &self.theme);
-                for (i, (key, help)) in rows.iter().enumerate().take(h) {
-                    pen.put(x, y + i, key, accent);
-                    pen.put_max(x + 7, y + i, help, Theme::plain(), w.saturating_sub(7));
+                let inner = pen.popup("Keys", 62, rows.len(), false, t);
+                for (i, (key, help)) in rows.iter().enumerate().take(inner.h) {
+                    pen.put(inner.x, inner.y + i, key, accent);
+                    pen.put_max(inner.x + 7, inner.y + i, help, text, inner.w.saturating_sub(7));
                 }
             }
             Mode::Confirm(question, confirm) => {
                 let title = match confirm {
-                    Confirm::DeleteEntry(_) => "delete entry",
-                    Confirm::DeleteInterval(_) => "delete interval",
+                    Confirm::DeleteEntry(_) => "Delete entry",
+                    Confirm::DeleteInterval(_) => "Delete interval",
                 };
-                let (x, y, w, _) = pen.popup(title, cells(question).max(24), 3, false, &self.theme);
-                pen.put_max(x, y, question, Theme::plain(), w);
-                pen.line(
-                    x,
-                    y + 2,
-                    &Line::from(vec![
-                        Span::styled("y", accent),
-                        Span::raw(" delete   "),
-                        Span::styled("n", accent),
-                        Span::raw(" cancel"),
-                    ]),
-                    w,
-                );
+                let inner = pen.popup(title, cells(question).max(24), 3, false, t);
+                pen.put_max(inner.x, inner.y, question, text, inner.w);
+                let answers = Line::from(vec![
+                    Span::styled("y", accent),
+                    Span::styled(" delete  ", text),
+                    Span::styled("n", accent),
+                    Span::styled(" cancel", text),
+                ]);
+                pen.line(inner.x, inner.y + 2, &answers, inner.w);
             }
             Mode::Stale => {
-                let length = parse::human(self.status.interval_seconds);
                 let name = self.status.entry.as_ref().map_or("", |e| e.name.as_str());
-                let question = format!("{name} has been running for {length}.");
-                let (x, y, w, _) = pen.popup("forgotten timer?", cells(&question).max(40), 5, false, &self.theme);
-                pen.put_max(x, y, &question, Theme::fg(self.theme.stale), w);
+                let question = format!("{name} has been running for {}.", clock(self.status.interval_seconds));
+                let inner = pen.popup("Forgotten timer?", cells(&question).max(40), 5, false, t);
+                pen.put_max(inner.x, inner.y, &question, Theme::fg(t.stale), inner.w);
                 let lines =
                     [keyed("k", "keep it running"), keyed("s", "stop now"), keyed("t", "stop at a time you type")];
                 for (i, line) in lines.iter().enumerate() {
-                    pen.line(x, y + 2 + i, line, w);
+                    pen.line(inner.x, inner.y + 2 + i, line, inner.w);
                 }
             }
             Mode::NotesDir(entry, _) => {
                 let dir = snip_core::paths::expand(entry.notes_dir.as_deref().unwrap_or("")).display().to_string();
                 let dir = self.ctx.cfg.notes.dirs.get(&entry.slug).cloned().unwrap_or(dir);
                 let question = format!("{dir} does not exist.");
-                let (x, y, w, _) = pen.popup("notes directory", cells(&question).max(40), 4, false, &self.theme);
-                pen.put_max(x, y, &question, Theme::plain(), w);
-                pen.line(x, y + 2, &keyed("c", "create it"), w);
-                pen.line(x, y + 3, &keyed("d", "use the default directory instead"), w);
+                let inner = pen.popup("Notes directory", cells(&question).max(40), 4, false, t);
+                pen.put_max(inner.x, inner.y, &question, text, inner.w);
+                pen.line(inner.x, inner.y + 2, &keyed("c", "create it"), inner.w);
+                pen.line(inner.x, inner.y + 3, &keyed("d", "use the default directory instead"), inner.w);
             }
             Mode::Notes(list) => self.notes(pen, list),
+            Mode::EditInterval(form) => return self.edit_form(pen, form),
             _ => {}
         }
+        None
     }
 
     /// The notes of an entry: days on the left, the raw text of the selected
     /// one on the right.
     fn notes(&self, pen: &mut Pen, list: &NoteList) {
+        let t = &self.theme;
         let width = pen.width.saturating_sub(8).min(110);
         let height = pen.height.saturating_sub(6).min(30);
-        let title = format!("notes · {}", list.entry.name);
-        let (x, y, w, h) = pen.popup(&title, width, height, false, &self.theme);
-        let offset = (list.selected + 1).saturating_sub(h);
-        for (row, (date, _)) in list.items.iter().enumerate().skip(offset).take(h) {
-            let selected = row == list.selected;
-            let style = if selected { Theme::bold(self.theme.accent) } else { Theme::plain() };
-            pen.put(x, y + row - offset, if selected { "▌" } else { " " }, style);
-            pen.put(x + 2, y + row - offset, &date.to_string(), style);
+        let inner = pen.popup(&format!("Notes · {}", list.entry.name), width, height, false, t);
+        let offset = (list.selected + 1).saturating_sub(inner.h);
+        for (row, (date, _)) in list.items.iter().enumerate().skip(offset).take(inner.h) {
+            let y = inner.y + row - offset;
+            let style = if row == list.selected {
+                pen.fill(inner.x - 1, y, 13, t.selection);
+                t.text().add_modifier(Modifier::BOLD)
+            } else {
+                t.text()
+            };
+            pen.put(inner.x, y, &date.to_string(), style);
         }
-        let preview_x = x + 15;
-        if w <= 20 {
+        if inner.w <= 20 {
             return;
         }
-        for row in 0..h {
-            pen.put(preview_x - 2, y + row, "│", self.theme.dim());
+        let preview_x = inner.x + 15;
+        for row in 0..inner.h {
+            pen.put(preview_x - 2, inner.y + row, "│", Theme::fg(t.border_dim));
         }
-        let text =
+        let content =
             list.items.get(list.selected).and_then(|(_, path)| std::fs::read_to_string(path).ok()).unwrap_or_default();
-        for (row, line) in text.lines().enumerate().take(h) {
-            pen.put_max(preview_x, y + row, &line.replace('\t', "    "), Theme::plain(), w - 15);
+        for (row, line) in content.lines().enumerate().take(inner.h) {
+            pen.put_max(preview_x, inner.y + row, &line.replace('\t', "    "), t.text(), inner.w - 15);
         }
     }
+}
+
+/// `25:00`, `03:12`: a pomodoro clock keeps both minute digits.
+fn clock_padded(seconds: i64) -> String {
+    parse::clock(seconds)
 }

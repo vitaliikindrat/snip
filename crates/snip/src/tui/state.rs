@@ -20,7 +20,7 @@ use snip_core::{
     export::{self, Export},
     model::{clean_tag, Entry, Interval, Mode as TimerMode, Period, Phase, TargetKind},
     notes, ops, parse, pomodoro,
-    stats::{self, Data, EntrySummary, Range, Scope, Session, Stats},
+    stats::{self, Data, EntrySummary, GoalProgress, Range, Scope, Session, Stats},
     status::{self, Status},
     sync::Outcome,
     timer::{self, TimerState},
@@ -44,8 +44,6 @@ pub enum InputKind {
     Filter,
     Command,
     AddInterval,
-    /// The interval's id and the text the field started with.
-    EditInterval(String, String),
     StaleAt,
 }
 
@@ -54,6 +52,35 @@ pub struct Input {
     pub kind: InputKind,
     pub label: String,
     pub text: String,
+}
+
+/// The interval editor: one field at a time, `tab` moves on.
+#[derive(Clone, Debug)]
+pub struct EditForm {
+    pub id: String,
+    /// Entry, start and end as typed, and as they were when the form opened.
+    pub fields: [String; 3],
+    pub was: [String; 3],
+    pub active: usize,
+    /// A running interval has no end to edit.
+    pub running: bool,
+    pub capped: bool,
+}
+
+/// What the form would save, once it has passed the rules.
+pub struct FormCheck {
+    pub start: i64,
+    pub end: Option<i64>,
+    new_start: Option<i64>,
+    new_end: Option<i64>,
+    new_entry: Option<String>,
+}
+
+/// A goal in force, for the Stats view.
+#[derive(Clone, Debug)]
+pub struct GoalRow {
+    pub label: String,
+    pub progress: GoalProgress,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,6 +106,7 @@ pub enum Mode {
     Help,
     Input(Input),
     Confirm(String, Confirm),
+    EditInterval(EditForm),
     /// A forgotten timer was found on open.
     Stale,
     Notes(NoteList),
@@ -93,6 +121,8 @@ pub enum HistRow {
 }
 
 const LOCAL: &str = "%Y-%m-%dT%H:%M";
+/// How the interval editor shows a time; `parse::time` reads it back.
+pub(super) const FIELD: &str = "%Y-%m-%d %H:%M";
 
 pub struct Tui {
     pub(super) store: Store,
@@ -122,6 +152,8 @@ pub struct Tui {
     pub(super) year: Option<Stats>,
     pub(super) ranged: Option<Stats>,
     pub(super) day_sessions: Vec<Session>,
+    pub(super) goals: Vec<GoalRow>,
+    pub(super) data_dir: PathBuf,
     pub(super) message: Option<(String, bool)>,
     pub(super) sync_label: Option<String>,
     pub(super) syncing: bool,
@@ -170,6 +202,8 @@ impl Tui {
             year: None,
             ranged: None,
             day_sessions: Vec::new(),
+            goals: Vec::new(),
+            data_dir: app.data_dir.clone(),
             message: None,
             sync_label: None,
             syncing: false,
@@ -258,6 +292,12 @@ impl Tui {
                 (self.show_archived || !e.archived) && self.matches(&e.name, &e.tags)
             })
             .collect();
+        // Most recent activity first; what is running is always on top.
+        let summaries = &self.summaries;
+        self.home.sort_by(|&a, &b| {
+            let (a, b) = (&summaries[a], &summaries[b]);
+            b.last_active.cmp(&a.last_active).then_with(|| a.name.cmp(&b.name))
+        });
         if let Some(row) = selected_id.and_then(|id| self.home.iter().position(|&i| self.summaries[i].id == id)) {
             self.home_selected = row;
         }
@@ -308,6 +348,8 @@ impl Tui {
             let of_day: Vec<Interval> =
                 stats::scoped(&self.data, scope).filter(|i| i.end_or(now) > from && i.start < to).cloned().collect();
             self.day_sessions = stats::sessions(&of_day, self.ctx.cfg.session_gap_ms(), now);
+            let scope = scope.clone();
+            self.goals = self.goal_rows(&scope);
         }
     }
 
@@ -333,6 +375,32 @@ impl Tui {
 
     pub(super) fn selected(&self) -> Option<&EntrySummary> {
         self.home.get(self.home_selected).and_then(|&i| self.summaries.get(i))
+    }
+
+    /// The goals in force that a scope covers, with their progress.
+    fn goal_rows(&self, scope: &Scope) -> Vec<GoalRow> {
+        let cal = self.ctx.cal();
+        let mut rows = Vec::new();
+        for goal in self.data.goals.iter().filter(|g| g.effective_to.is_none()) {
+            let (own, label) = match goal.target_kind {
+                TargetKind::Entry => match self.data.entry(&goal.target) {
+                    Some(entry) => (Scope::Entry(goal.target.clone()), entry.name.clone()),
+                    None => continue,
+                },
+                TargetKind::Tag => (Scope::Tag(goal.target.clone()), format!("#{}", goal.target)),
+            };
+            if *scope != Scope::All && *scope != own {
+                continue;
+            }
+            let days = stats::day_map(&cal, stats::scoped(&self.data, &own), self.ctx.now);
+            let progress =
+                stats::goal_progress(&cal, self.ctx.now, &self.data.goals, goal.target_kind, &goal.target, &days, true);
+            if let Some(progress) = progress {
+                let per = if goal.period == Period::Week { "week" } else { "day" };
+                rows.push(GoalRow { label: format!("{label} · {}/{per}", minutes_text(goal.minutes)), progress });
+            }
+        }
+        rows
     }
 
     fn selected_entry(&self) -> Option<Entry> {
@@ -464,6 +532,7 @@ impl Tui {
                 KeyCode::Char('n') | KeyCode::Esc | KeyCode::Char('q') => self.info("cancelled"),
                 _ => self.mode = Mode::Confirm(question, confirm),
             },
+            Mode::EditInterval(form) => self.form_key(app, form, key),
             Mode::Stale => self.stale_key(app, key),
             Mode::Notes(list) => self.notes_key(app, list, key),
             Mode::NotesDir(entry, date) => match key.code {
@@ -604,16 +673,23 @@ impl Tui {
             },
             (Action::Edit, View::History) => match self.history.get(self.history_selected) {
                 Some(HistRow::Interval { interval, .. }) => {
-                    let text = self.interval_text(interval);
-                    self.ask(
-                        InputKind::EditInterval(interval.id.clone(), text.clone()),
-                        "edit (start, end, entry): ",
-                        &text,
-                    );
+                    let tz = &self.ctx.tz;
+                    let name = self.data.entry(&interval.entry_id).map_or(String::new(), |e| e.name.clone());
+                    let end = interval.end.map_or("now".to_string(), |end| parse::local(end, tz, FIELD));
+                    let fields = [name, parse::local(interval.start, tz, FIELD), end];
+                    self.mode = Mode::EditInterval(EditForm {
+                        id: interval.id.clone(),
+                        was: fields.clone(),
+                        fields,
+                        active: if interval.end.is_some() { 2 } else { 1 },
+                        running: interval.end.is_none(),
+                        capped: interval.origin == snip_core::model::Origin::Capped,
+                    });
                 }
                 Some(HistRow::Session(_)) => self.info("switch to intervals to edit one"),
                 None => {}
             },
+            (Action::Start, View::Stats) => self.open_day(),
             (Action::Note, View::Home) => match self.selected_entry() {
                 Some(entry) => {
                     let date = self.ctx.cal().date_of(self.ctx.now);
@@ -751,11 +827,13 @@ impl Tui {
             KeyCode::Char('s') => {
                 self.mutate(app, |s, ctx| timer::stop(s, ctx, Some(ctx.now)).map(|()| "stopped now".to_string()));
             }
-            KeyCode::Char('t') => if let Ok(Some(open)) = self.store.open_interval() {
-                let at = (open.start + self.ctx.cfg.stale_after_ms()).min(self.ctx.now);
-                let text = parse::local(at, &self.ctx.tz, LOCAL);
-                self.ask(InputKind::StaleAt, "stop at: ", &text);
-            },
+            KeyCode::Char('t') => {
+                if let Ok(Some(open)) = self.store.open_interval() {
+                    let at = (open.start + self.ctx.cfg.stale_after_ms()).min(self.ctx.now);
+                    let text = parse::local(at, &self.ctx.tz, LOCAL);
+                    self.ask(InputKind::StaleAt, "stop at: ", &text);
+                }
+            }
             KeyCode::Char('q') => self.quit = true,
             _ => self.mode = Mode::Stale,
         }
@@ -886,26 +964,6 @@ impl Tui {
                     Ok(format!("interval added on {}", entry.name))
                 });
             }
-            InputKind::EditInterval(id, before) => {
-                self.mutate(app, |s, ctx| {
-                    let old: Vec<&str> = before.split(',').map(str::trim).collect();
-                    let new: Vec<&str> = text.split(',').map(str::trim).collect();
-                    if new.len() != 3 {
-                        return Err(Error::user("invalid_interval", "expected: start, end, entry"));
-                    }
-                    // Only what was retyped changes, so untouched seconds survive.
-                    let changed = |i: usize| (old.get(i) != new.get(i) && !new[i].is_empty()).then_some(new[i]);
-                    let start = changed(0).map(|t| parse::time(t, ctx.now, &ctx.tz)).transpose()?;
-                    let end =
-                        changed(1).filter(|t| *t != "now").map(|t| parse::time(t, ctx.now, &ctx.tz)).transpose()?;
-                    let entry = changed(2).map(|e| ops::resolve(s, e, true)).transpose()?;
-                    if start.is_none() && end.is_none() && entry.is_none() {
-                        return Err(Error::nothing("nothing changed"));
-                    }
-                    ops::edit_interval(s, ctx, &id, start, end, entry.as_ref().map(|e| e.id.as_str()))?;
-                    Ok("interval updated".to_string())
-                });
-            }
             InputKind::StaleAt => {
                 let stopped = self.mutate(app, |s, ctx| {
                     let at = parse::time(&text, ctx.now, &ctx.tz)?;
@@ -950,12 +1008,98 @@ impl Tui {
         }
     }
 
-    /// `start, end, entry` as the edit field shows an interval.
-    pub(super) fn interval_text(&self, interval: &Interval) -> String {
+    /// An interval in words, for the delete question.
+    fn interval_text(&self, interval: &Interval) -> String {
         let tz = &self.ctx.tz;
-        let end = interval.end.map_or("now".to_string(), |end| parse::local(end, tz, LOCAL));
-        let slug = self.data.entry(&interval.entry_id).map_or("?", |e| e.slug.as_str());
-        format!("{}, {end}, {slug}", parse::local(interval.start, tz, LOCAL))
+        let end = interval.end.map_or("now".to_string(), |end| parse::local(end, tz, "%H:%M"));
+        let name = self.data.entry(&interval.entry_id).map_or("?", |e| e.name.as_str());
+        format!("{name}, {} to {end}", parse::local(interval.start, tz, "%a %d %b %H:%M"))
+    }
+
+    // The interval editor.
+
+    /// Reads the form and runs it past the rules, without saving anything.
+    pub(super) fn check_form(&self, form: &EditForm) -> Result<FormCheck> {
+        let interval = self
+            .store
+            .interval(&form.id)?
+            .filter(|i| !i.deleted)
+            .ok_or_else(|| Error::user("unknown_interval", "that interval no longer exists"))?;
+        let (now, tz) = (self.ctx.now, &self.ctx.tz);
+        let typed = |i: usize| Some(form.fields[i].trim()).filter(|text| *text != form.was[i]);
+        let new_entry = typed(0).map(|name| ops::resolve(&self.store, name, true)).transpose()?.map(|e| e.id);
+        let new_start = typed(1).map(|text| parse::time(text, now, tz)).transpose()?;
+        let new_end = match typed(2) {
+            Some(text) if !form.running => Some(parse::time(text, now, tz)?),
+            _ => None,
+        };
+        let start = new_start.unwrap_or(interval.start);
+        let end = new_end.or(interval.end);
+        ops::validate(&self.store, &self.ctx, start, end, Some(&form.id))?;
+        Ok(FormCheck { start, end, new_start, new_end, new_entry })
+    }
+
+    fn form_key(&mut self, app: &App, mut form: EditForm, key: KeyEvent) {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let fields: usize = if form.running { 2 } else { 3 };
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Enter => return self.save_form(app, form),
+            KeyCode::Tab | KeyCode::Down => form.active = (form.active + 1) % fields,
+            KeyCode::BackTab | KeyCode::Up => form.active = (form.active + fields - 1) % fields,
+            KeyCode::Backspace => {
+                form.fields[form.active].pop();
+            }
+            KeyCode::Char('u') if control => form.fields[form.active].clear(),
+            KeyCode::Char('w') if control => {
+                let text = &mut form.fields[form.active];
+                let kept = text.trim_end().rfind(char::is_whitespace).map_or(0, |i| i + 1);
+                text.truncate(kept);
+            }
+            KeyCode::Char(c) if !control => form.fields[form.active].push(c),
+            _ => {}
+        }
+        self.mode = Mode::EditInterval(form);
+    }
+
+    fn save_form(&mut self, app: &App, form: EditForm) {
+        let saved = match self.check_form(&form) {
+            Ok(check) if check.new_start.is_none() && check.new_end.is_none() && check.new_entry.is_none() => {
+                self.info("nothing changed");
+                true
+            }
+            Ok(check) => self.mutate(app, |s, ctx| {
+                ops::edit_interval(s, ctx, &form.id, check.new_start, check.new_end, check.new_entry.as_deref())?;
+                Ok("interval updated".to_string())
+            }),
+            Err(e) => {
+                self.report(e);
+                false
+            }
+        };
+        // A refused edit stays open, so it can be fixed.
+        if !saved {
+            self.mode = Mode::EditInterval(form);
+        }
+    }
+
+    /// Stats: shows the day under the cursor in History.
+    fn open_day(&mut self) {
+        let cal = self.ctx.cal();
+        let day = self.cursor;
+        let first = self.data.intervals.iter().rev().find(|i| cal.date_of(i.start) == day).map(|i| i.id.clone());
+        let Some(first) = first else {
+            return self.info(format!("nothing tracked on {}", day.strftime("%a %d %b")));
+        };
+        self.filter.clear();
+        self.history_sessions = false;
+        self.view = View::History;
+        self.refresh();
+        let row = self
+            .history
+            .iter()
+            .position(|row| matches!(row, HistRow::Interval { interval, .. } if interval.id == first));
+        self.history_selected = row.unwrap_or(0);
     }
 }
 
@@ -969,7 +1113,7 @@ pub(super) fn tag_text(tags: &[String]) -> String {
 }
 
 /// `90` minutes as `1h30m`, in the form the goal field reads back.
-fn minutes_text(minutes: i64) -> String {
+pub(super) fn minutes_text(minutes: i64) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m}m"),
         (h, 0) => format!("{h}h"),

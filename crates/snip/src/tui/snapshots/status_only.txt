@@ -1,6 +1,6 @@
- ▶ kubernetes in action book  40:00
- enter start  p pause  s stop  a add
+  snip   ▶ running  ku  today 1:20:00
 
 
 
 
+  NOR   enter start  p pause      1/3

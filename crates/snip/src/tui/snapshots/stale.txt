@@ -1,20 +1,20 @@
- snip   Home  History  Stats                                         Sat 28 Nov
-
-   entry                     today  goal    │ guitar
-▌▶ guitar                   9h 00m          │
-                                            │
-                                            │ today   9h 00m
-                  ┌ forgotten timer? ────────────────────────┐
-                  │ guitar has been running for 9h 00m.      │
-                  │                                          │ongest 1 day)
-                  │ k  keep it running                       │
-                  │ s  stop now                              │
-                  │ t  stop at a time you type               │0–now     9h 00m
-                  └──────────────────────────────────────────┘
-                                            │
-                                            │
-                                            │
-                                            │
-                                            │
- ▶ guitar  9:00:00  stale   today 9h 00m
- enter start  p pause  s stop  a add  z zen  space menu  q quit
+  snip   ▶ running  guitar  9:00:00  stale  session 9:00:00       today 9:00:00
+┌─ Entries ───────── 1 · sorted by recent ─┐ ┌─ guitar ────────────────────────┐
+│   name                             today │ │ today  9:00:00   streak   1 day │
+│ ▶ guitar                         9:00:00 │ │ week   9:00:00   longest  1 day │
+│                                          │ │ total  9:00:00   since   Nov 28 │
+│                                          │ │                                 │
+│                 ┌─ Forgotten timer? ───────────────────────┐                 │
+│                 │ guitar has been running for 9:00:00.     │ now     9:00:00 │
+│                 │                                          │                 │
+│                 │ k  keep it running                       │                 │
+│                 │ s  stop now                              │                 │
+│                 │ t  stop at a time you type               │                 │
+│                 └──────────────────────────────────────────┘                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │                                 │
+│                                          │ │ notes · default folder · 0 file │
+└──────────────────────────────────────────┘ └─────────────────────────────────┘
+  ASK   k keep  s stop now  t stop at a time

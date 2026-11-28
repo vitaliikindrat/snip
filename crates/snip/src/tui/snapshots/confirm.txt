@@ -1,26 +1,26 @@
- snip   Home  History  Stats                                                             Sat 28 Nov
-
-   entry                                today  goal    │ bass
-▌  bass  #low-end #music                  40m          │ #low-end #music
- ▶ kubernetes in action book  #learn      40m  ▰▰▰▱▱   │
-   run  #health                             ·          │ today   40m
-                                                       │ week    1h 10m
-                                                       │ total   1h 55m
-                                                       │ streak  1 day (longest 1 day)
-                                                       │
-                               ┌ delete entry ──────────────────────┐ons
-                               │ Delete "bass" and its 3 intervals? │08:00–08:40      40m
-                               │                                    │18:00–18:30      30m
-                               │ y delete   n cancel                │18:00–18:45      45m
-                               └────────────────────────────────────┘
-                                                       │
-                                                       │
-                                                       │
-                                                       │
-                                                       │
-                                                       │
-                                                       │
-                                                       │
-                                                       │
- ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
- enter start  p pause  s stop  a add  z zen  space menu  q quit
+  snip   ▶ running  kubernetes in action book  40:00  session 40:00                   today 1:20:00
+┌─ Entries ──────────────────── 3 · sorted by recent ─┐ ┌─ bass ───────────────────────────────────┐
+│   name                         today  goal          │ │ today        40:00   streak        1 day │
+│ ▶ kubernetes in action boo     40:00  █████░░░ 1h   │ │ this week  1:10:00   longest       1 day │
+│   bass                         40:00  no goal       │ │ total      1:55:00   since        Nov 14 │
+│   run                           0:00  no goal       │ │                                          │
+│                                                     │ │ recent sessions                          │
+│                                                     │ │ today   08:00 – 08:40              40:00 │
+│                                                     │ │ Wed 25  18:00 – 18:30              30:00 │
+│                                                     │ │ Sat 14  18:00 – 18:45              45:00 │
+│                              ┌─ Delete entry ─────────────────────┐                              │
+│                              │ Delete "bass" and its 3 intervals? │                              │
+│                              │                                    │                              │
+│                              │ y delete  n cancel                 │                              │
+│                              └────────────────────────────────────┘                              │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│                                                     │ │                                          │
+│ 1 archived · space a to show                        │ │ notes · default folder · 0 files         │
+└─────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
+  ASK   y delete  n cancel
