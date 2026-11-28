@@ -5,6 +5,8 @@
   stdenv,
   rustPlatform,
   installShellFiles,
+  pkg-config,
+  sqlite,
   crate,
 }:
 let
@@ -38,7 +40,10 @@ rustPlatform.buildRustPackage {
     "snip-core"
   ];
 
-  nativeBuildInputs = lib.optional client installShellFiles;
+  # nixpkgs builds Rust against its own SQLite (LIBSQLITE3_SYS_USE_PKG_CONFIG
+  # in the cargo hook); outside Nix the crate bundles one.
+  nativeBuildInputs = [ pkg-config ] ++ lib.optional client installShellFiles;
+  buildInputs = [ sqlite ];
 
   # The scripts call back into `snip`, which is how entry names complete.
   postInstall = lib.optionalString (client && stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
