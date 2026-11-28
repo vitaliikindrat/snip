@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "state": "running",
+  "entry": {
+    "id": "<id>",
+    "slug": "void",
+    "name": "void",
+    "tags": []
+  },
+  "interval_started_at": "2026-11-28T11:17:22+00:00",
+  "interval_seconds": 0,
+  "session_seconds": 0,
+  "entry_today_seconds": 0,
+  "today_seconds": 6022,
+  "stale": false,
+  "goal": null,
+  "pomodoro": {
+    "phase": "work",
+    "remaining_seconds": 1500,
+    "due": false,
+    "completed": 1,
+    "length_seconds": 1500
+  },
+  "last_sync_at": null,
+  "last_sync_error": null
+}

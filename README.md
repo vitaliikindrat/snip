@@ -61,6 +61,7 @@ Shell completions, entry names included: `snip completions fish|bash|zsh`
 | Command | Does |
 |---|---|
 | `snip start <entry> [--at T] [--create] [--pomodoro]` | start, closing whatever was running |
+| `snip void [--at T] [--pomodoro]` | start a bare timer, on nothing in particular |
 | `snip pause` / `resume` / `toggle` | stop counting but keep the entry current; and back |
 | `snip stop [--at T \| --after D]` | stop and clear the current entry, optionally backdated |
 | `snip status` | state, elapsed, today's totals, goal progress, pomodoro |
@@ -68,6 +69,10 @@ Shell completions, entry names included: `snip completions fish|bash|zsh`
 `<entry>` is a slug, an unambiguous prefix, or a fuzzy match on the name.
 Times are `14:30`, `yesterday 22:00`, `2026-11-27T22:00` or a relative `-40m`;
 durations are `40m`, `1h30m`, `90s`.
+
+The void is a built-in entry called `void`: its time counts and shows up like
+any other, and can be handed to a real entry afterwards with
+`snip entry merge void <entry>` or `snip log edit <id> --entry <entry>`.
 
 A timer left running longer than `stale_after` (4 hours) is reported as stale.
 The TUI asks what to do with it; from the shell, `snip stop --at 23:10` or
@@ -144,6 +149,7 @@ few milliseconds, so a bar can poll it every second or two:
 | `j` `k`, `g g` `g e` | move; top and end |
 | `g t` `g h` `g s` | Home, History, Stats |
 | `enter` | start the selected entry |
+| `V` | start the void: a bare timer on nothing in particular |
 | `p` / `s` | pause or resume / stop |
 | `a` | add an entry (`name #tag`), or in History a manual interval (`entry, start, end-or-length`) |
 | `r` `t` `G` `A` `d` | rename, tags, goal (`1h`, `5h weekly`, empty clears), archive, delete |
@@ -204,7 +210,7 @@ Unknown keys are an error with the line number.
 
 `[keys]` actions: `down` `up` `left` `right` `goto` `start` `pause` `stop`
 `add` `rename` `tags` `goal` `archive` `delete` `edit` `undo` `note` `notes`
-`filter` `zen` `break` `sessions` `scope` `leader` `command` `back` `quit`.
+`filter` `zen` `break` `sessions` `void` `scope` `leader` `command` `back` `quit`.
 A key is one character or `enter`, `space`, `esc`, `tab`, `backtab`,
 `backspace`, `up`, `down`, `left`, `right`.
 

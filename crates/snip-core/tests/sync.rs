@@ -243,3 +243,19 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn the_void_started_on_two_devices_is_one_entry() {
+    let mut relay = Relay::memory().unwrap();
+    let (a, b) = (Store::memory().unwrap(), Store::memory().unwrap());
+    let on_a = ops::void_entry(&a, &ctx(T0)).unwrap();
+    timer::start(&a, &ctx(T0), &on_a, None).unwrap();
+    let on_b = ops::void_entry(&b, &ctx(T0 + MIN)).unwrap();
+    timer::start(&b, &ctx(T0 + MIN), &on_b, None).unwrap();
+    let devices = [a, b];
+    settle(&devices, &mut relay, T0 + 2 * MIN);
+    assert_eq!(dump(&devices[0]), dump(&devices[1]));
+    let entries = devices[0].entries().unwrap();
+    assert_eq!(entries.iter().map(|e| e.slug.as_str()).collect::<Vec<_>>(), vec!["void"]);
+    assert_eq!(devices[0].intervals().unwrap().len(), 2);
+}

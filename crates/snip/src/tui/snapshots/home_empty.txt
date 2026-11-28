@@ -17,4 +17,4 @@
 │                                          │ │                                 │
 │                                          │ │                                 │
 └──────────────────────────────────────────┘ └─────────────────────────────────┘
-  NOR   enter start  p pause  s stop  a add  n note  z zen  / filter  g goto
+  NOR   enter start  p pause  s stop  a add  V void  n note  z zen  / filter

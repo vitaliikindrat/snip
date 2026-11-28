@@ -409,6 +409,7 @@ impl Tui {
                 (key(Action::Pause), "pause"),
                 (key(Action::Stop), "stop"),
                 (key(Action::Add), "add"),
+                (key(Action::Void), "void"),
                 (key(Action::Note), "note"),
                 (key(Action::Zen), "zen"),
                 (key(Action::Filter), "filter"),

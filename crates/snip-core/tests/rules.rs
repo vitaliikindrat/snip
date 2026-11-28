@@ -502,3 +502,29 @@ fn status_reports_the_running_entry() {
     assert_eq!((goal.target_seconds, goal.done_seconds, goal.met), (3600, 4340, true));
     assert!(!st.stale && st.pomodoro.is_none() && st.last_sync_at.is_none());
 }
+
+#[test]
+fn the_void_is_a_bare_timer() {
+    let (s, ctx) = setup();
+    assert!(s.entries().unwrap().is_empty());
+    let void = ops::void_entry(&s, &ctx).unwrap();
+    assert_eq!((void.id.as_str(), void.slug.as_str()), (ops::VOID_ID, "void"));
+    timer::start(&s, &ctx, &void, None).unwrap();
+    let st = status(&s, &later(&ctx, 10 * MIN)).unwrap();
+    assert_eq!((st.state, st.entry.unwrap().name.as_str(), st.today_seconds), (TimerState::Running, "void", 600));
+
+    // It is the same entry every time, and it keeps its name.
+    assert_eq!(ops::void_entry(&s, &ctx).unwrap().id, void.id);
+    assert_eq!(s.entries().unwrap().len(), 1);
+    let rename = ops::EntryEdit { name: Some("misc".into()), add_tags: vec![], remove_tags: vec![], notes_dir: None };
+    assert_eq!(ops::edit_entry(&s, &ctx, &void.id, rename).unwrap_err().code, "void_entry");
+
+    // Its time can be given to a real entry afterwards; the void comes back empty.
+    let next = later(&ctx, 20 * MIN);
+    let book = ops::add_entry(&s, &next, "book", &[], None).unwrap();
+    assert_eq!(ops::merge_entries(&s, &next, &void.id, &book.id).unwrap(), 1);
+    assert_eq!(s.state().unwrap().current_entry_id, Some(book.id.clone()));
+    let again = ops::void_entry(&s, &next).unwrap();
+    assert_eq!(again.id, ops::VOID_ID);
+    assert!(s.intervals_of(&again.id).unwrap().is_empty());
+}

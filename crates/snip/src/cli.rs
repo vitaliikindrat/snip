@@ -49,6 +49,15 @@ enum Command {
         #[arg(long)]
         pomodoro: bool,
     },
+    /// Start a bare timer: time on nothing in particular (the built-in `void` entry)
+    Void {
+        /// Start in the past
+        #[arg(long, value_name = "TIME", allow_hyphen_values = true)]
+        at: Option<String>,
+        /// Turn pomodoro mode on
+        #[arg(long)]
+        pomodoro: bool,
+    },
     /// Pause: stop counting, keep the entry current
     Pause,
     /// Resume the current entry
@@ -538,6 +547,15 @@ fn dispatch(cli: Cli) -> Result<()> {
             } else {
                 format!("already running: {}", entry.name)
             }))?;
+        }
+        Command::Void { at, pomodoro: with_pomodoro } => {
+            let at = at.as_deref().map(time).transpose()?;
+            let entry = ops::void_entry(&s, &ctx)?;
+            let started = timer::start(&s, &ctx, &entry, at)?;
+            if with_pomodoro && s.state()?.mode == snip_core::model::Mode::Countup {
+                pomodoro::enable(&s, &ctx)?;
+            }
+            show_status(Some(if started { "started: void".into() } else { "already running: void".into() }))?;
         }
         Command::Pause => {
             timer::pause(&s, &ctx)?;

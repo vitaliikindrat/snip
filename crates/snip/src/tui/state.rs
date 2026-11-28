@@ -619,6 +619,13 @@ impl Tui {
                     });
                 }
             }
+            (Action::Void, _) => {
+                self.mutate(app, |s, ctx| {
+                    let void = ops::void_entry(s, ctx)?;
+                    let started = timer::start(s, ctx, &void, None)?;
+                    Ok(if started { "started: void".to_string() } else { "already running: void".to_string() })
+                });
+            }
             (Action::Add, View::Home) => self.ask(InputKind::AddEntry, "new entry (name #tag ...): ", ""),
             (Action::Add, View::History) => {
                 let slug = self.selected().map(|e| format!("{}, ", e.slug)).unwrap_or_default();

@@ -23,12 +23,12 @@
 │                │ z      zen mode                                                │                │
 │                │ b      pomodoro: take the break, or get back to work           │                │
 │                │ v      history: intervals or sessions                          │                │
+│                │ V      start a bare timer, on nothing in particular            │                │
 │                │ tab    stats: cycle scope (1 to 5 pick the range)              │                │
 │                │ space  menu: s sync, p pomodoro, a archived, ? help            │                │
 │                │ :      command line: q, sync, export <file>, import <file>     │                │
 │                │ esc    back, close, leave zen                                  │                │
 │                │ q      quit                                                    │                │
-│                └────────────────────────────────────────────────────────────────┘                │
-│ 1 archived shown · space a to hide                  │ │ notes · default folder · 0 files         │
+│ 1 archived show└────────────────────────────────────────────────────────────────┘0 files         │
 └─────────────────────────────────────────────────────┘ └──────────────────────────────────────────┘
   HLP   any key close

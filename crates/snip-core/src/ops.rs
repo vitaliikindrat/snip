@@ -106,6 +106,12 @@ pub fn edit_entry(s: &Store, ctx: &Ctx, id: &str, edit: EntryEdit) -> Result<Ent
     s.tx(|| {
         let mut entry = live_entry(s, id)?;
         if let Some(name) = &edit.name {
+            if id == VOID_ID && !name.trim().eq_ignore_ascii_case(VOID_NAME) {
+                return Err(Error::user(
+                    "void_entry",
+                    "the void keeps its name; move its time with `snip entry merge void <entry>` or `snip log edit <id> --entry <entry>`",
+                ));
+            }
             entry.name = check_name(s, name, Some(id))?;
             entry.slug = free_slug(s, &entry.name, Some(id))?;
         }
@@ -357,5 +363,49 @@ pub fn clear_goal(s: &Store, ctx: &Ctx, kind: TargetKind, target: &str) -> Resul
         goal.effective_to = Some(ctx.now);
         s.put_goal(&mut goal, ctx.now)?;
         Ok(goal)
+    })
+}
+
+// The void: time on nothing in particular.
+
+/// The void has the same id on every device, so starting it on two of them
+/// before a sync still leaves one entry.
+pub const VOID_ID: &str = "00000000-0000-7000-8000-000000000000";
+pub const VOID_NAME: &str = "void";
+
+/// The entry a bare timer runs on, created (or brought back) on first use.
+/// It is an entry like any other: its time counts, shows in history and
+/// stats, and can be moved onto a real entry later (`log edit --entry`,
+/// `entry merge void <entry>`).
+pub fn void_entry(s: &Store, ctx: &Ctx) -> Result<Entry> {
+    s.tx(|| {
+        let own = s.entry(VOID_ID)?;
+        let named = || -> Result<Option<Entry>> {
+            Ok(s.entries()?.into_iter().find(|e| e.name.eq_ignore_ascii_case(VOID_NAME)))
+        };
+        let mut entry = match own {
+            Some(entry) if !entry.deleted => entry,
+            // An entry the user named "void" themselves is the void too.
+            own => match (named()?, own) {
+                (Some(entry), _) => entry,
+                (None, Some(deleted)) => deleted,
+                (None, None) => Entry {
+                    id: VOID_ID.to_string(),
+                    name: VOID_NAME.to_string(),
+                    slug: free_slug(s, VOID_NAME, None)?,
+                    tags: Vec::new(),
+                    notes_dir: None,
+                    archived: true,
+                    updated_at: crate::hlc::Stamp::zero(),
+                    deleted: false,
+                },
+            },
+        };
+        if entry.deleted || entry.archived {
+            entry.deleted = false;
+            entry.archived = false;
+            s.put_entry(&mut entry, ctx.now)?;
+        }
+        Ok(entry)
     })
 }

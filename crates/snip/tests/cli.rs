@@ -159,6 +159,9 @@ fn json_outputs_match_their_golden_files() {
     golden(&d, "config-path", d.json(&["config", "path"]));
     golden(&d, "config-show", d.json(&["config", "show"]));
     golden(&d, "stop", d.json(&["stop"]));
+    golden(&d, "void", d.json(&["void"]));
+    d.advance(3 * MIN);
+    d.json(&["stop"]);
     golden(&d, "export", d.json(&["export"]));
 
     golden(&d, "error-unknown-entry", d.fails(&["start", "piano"], 1));

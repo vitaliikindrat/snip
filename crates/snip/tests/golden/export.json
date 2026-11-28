@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "exported_at": "2026-11-28T11:17:22+00:00",
+  "exported_at": "2026-11-28T11:20:22+00:00",
   "entries": [
     {
       "id": "<id>",
@@ -21,6 +21,16 @@
       "tags": [
         "learning"
       ],
+      "notes_dir": null,
+      "archived": false,
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "name": "void",
+      "slug": "void",
+      "tags": [],
       "notes_dir": null,
       "archived": false,
       "updated_at": "<stamp>",
@@ -63,6 +73,15 @@
       "origin": "timer",
       "updated_at": "<stamp>",
       "deleted": false
+    },
+    {
+      "id": "<id>",
+      "entry_id": "<id>",
+      "start": 1795864642000,
+      "end": 1795864822000,
+      "origin": "timer",
+      "updated_at": "<stamp>",
+      "deleted": false
     }
   ],
   "goals": [
@@ -92,8 +111,8 @@
   "state": {
     "current_entry_id": null,
     "mode": "pomodoro",
-    "phase": "break",
-    "phase_started_at": 1795864522000,
+    "phase": "work",
+    "phase_started_at": 1795864642000,
     "completed": 1,
     "updated_at": "<stamp>"
   }
