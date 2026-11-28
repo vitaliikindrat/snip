@@ -23,6 +23,10 @@ pub struct SyncRequest {
 pub struct SyncResponse {
     pub cursor: i64,
     pub changes: Vec<Record>,
+    /// Names this relay's database. A relay that lost its data comes back
+    /// with another one, and clients answer by sending everything again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -48,7 +52,24 @@ pub fn complete(s: &Store, now: i64, sent: &SyncRequest, response: &SyncResponse
             s.clear_dirty(record)?;
         }
         let pulled = apply(s, now, &response.changes, false)?;
-        s.set_meta("sync_cursor", Some(&response.cursor.to_string()))?;
+        // A relay that is not the one we knew (another epoch, or a cursor behind
+        // ours) has none of our history: start over, so the next round pushes
+        // every record and pulls from the beginning.
+        let known = s.meta("sync_epoch")?;
+        let replaced = match (&response.epoch, &known) {
+            (Some(epoch), Some(known)) => epoch != known,
+            _ => false,
+        } || response.cursor < sent.cursor;
+        if let Some(epoch) = &response.epoch {
+            s.set_meta("sync_epoch", Some(epoch))?;
+        }
+        let cursor = if replaced {
+            s.mark_all_dirty()?;
+            0
+        } else {
+            response.cursor
+        };
+        s.set_meta("sync_cursor", Some(&cursor.to_string()))?;
         s.set_meta("last_sync_at", Some(&now.to_string()))?;
         s.set_meta("last_sync_error", None)?;
         Ok(Outcome { pushed: sent.changes.len(), pulled })

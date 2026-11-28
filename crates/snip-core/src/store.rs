@@ -499,6 +499,14 @@ impl Store {
         Ok(records)
     }
 
+    /// Queues every record for the next push, for a relay that has to be refilled.
+    pub fn mark_all_dirty(&self) -> Result<()> {
+        self.conn.execute_batch(
+            "UPDATE entries SET dirty = 1; UPDATE intervals SET dirty = 1; UPDATE goals SET dirty = 1; UPDATE state SET dirty = 1;",
+        )?;
+        Ok(())
+    }
+
     /// Marks a record as pushed, unless it was written again in the meantime.
     pub fn clear_dirty(&self, record: &Record) -> Result<()> {
         let sql = match record {

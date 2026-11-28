@@ -259,3 +259,30 @@ fn the_void_started_on_two_devices_is_one_entry() {
     assert_eq!(entries.iter().map(|e| e.slug.as_str()).collect::<Vec<_>>(), vec!["void"]);
     assert_eq!(devices[0].intervals().unwrap().len(), 2);
 }
+
+#[test]
+fn a_relay_that_lost_its_data_is_refilled() {
+    let mut relay = Relay::memory().unwrap();
+    let a = Store::memory().unwrap();
+    let guitar = ops::add_entry(&a, &ctx(T0), "guitar", &[], None).unwrap();
+    ops::add_interval(&a, &ctx(T0), &guitar.id, T0 - 60 * MIN, T0 - 30 * MIN).unwrap();
+    sync_once(&a, &mut relay, T0);
+    assert!(a.dirty().unwrap().is_empty());
+
+    // The relay comes back empty. The first round notices, the second refills it.
+    let mut relay = Relay::memory().unwrap();
+    assert_eq!(sync_once(&a, &mut relay, T0 + MIN), sync::Outcome::default());
+    assert_eq!(sync_once(&a, &mut relay, T0 + MIN).pushed, 2);
+    let b = Store::memory().unwrap();
+    sync_once(&b, &mut relay, T0 + 2 * MIN);
+    assert_eq!(dump(&a), dump(&b));
+    // And it stays quiet afterwards.
+    assert_eq!(sync_once(&a, &mut relay, T0 + 3 * MIN), sync::Outcome::default());
+
+    // A relay too old to name itself is still caught by its cursor going backwards.
+    let mut request = sync::request(&a).unwrap();
+    request.cursor = 50;
+    let old_style = sync::SyncResponse { cursor: 0, changes: vec![], epoch: None };
+    sync::complete(&a, T0 + 4 * MIN, &request, &old_style).unwrap();
+    assert_eq!(a.dirty().unwrap().len(), 2);
+}

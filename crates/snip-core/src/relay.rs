@@ -56,6 +56,7 @@ impl From<rusqlite::Error> for RelayError {
 
 pub struct Relay {
     conn: Connection,
+    epoch: String,
 }
 
 const SCHEMA: &str = "
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS records (
     PRIMARY KEY (kind, id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS records_seq ON records (seq);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
 impl Relay {
@@ -76,13 +78,23 @@ impl Relay {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Relay { conn })
+        Relay::with_epoch(conn)
     }
 
     pub fn memory() -> Result<Relay, RelayError> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
-        Ok(Relay { conn })
+        Relay::with_epoch(conn)
+    }
+
+    /// The id this database was born with.
+    fn with_epoch(conn: Connection) -> Result<Relay, RelayError> {
+        conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('epoch', ?1)",
+            [uuid::Uuid::now_v7().simple().to_string()],
+        )?;
+        let epoch = conn.query_row("SELECT value FROM meta WHERE key = 'epoch'", [], |r| r.get(0))?;
+        Ok(Relay { conn, epoch })
     }
 
     /// Readiness: the database answers.
@@ -138,6 +150,6 @@ impl Relay {
             changes
         };
         tx.commit()?;
-        Ok(SyncResponse { cursor: seq, changes })
+        Ok(SyncResponse { cursor: seq, changes, epoch: Some(self.epoch.clone()) })
     }
 }

@@ -111,9 +111,19 @@ pub fn sync(app: &App, wait: bool) -> Result<Outcome> {
         return Ok(Outcome::default());
     }
     let store = app.store()?;
-    let result = sync::request(&store).and_then(|request| {
+    let round = || {
+        let request = sync::request(&store)?;
         let response = round_trip(app, &request)?;
         sync::complete(&store, app.now(), &request, &response)
+    };
+    let result = round().and_then(|first| {
+        // A replaced relay was noticed and everything queued again: send it now.
+        let refill = store.meta("sync_cursor")?.as_deref() == Some("0") && !store.dirty()?.is_empty();
+        if !refill {
+            return Ok(first);
+        }
+        let second = round()?;
+        Ok(Outcome { pushed: first.pushed + second.pushed, pulled: first.pulled + second.pulled })
     });
     if let Err(e) = &result {
         // Failures are quiet; `status` shows the last one.

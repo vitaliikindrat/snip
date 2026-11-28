@@ -248,6 +248,9 @@ After a mutating command snip leaves a short-lived `snip sync --quiet` child
 behind and exits; the TUI syncs on open, on quit and every five minutes.
 `status` never syncs. Failures are quiet and show up as `last_sync_error`.
 
+The relay's data is disposable. A relay that comes back empty is noticed by
+its clients, which send everything again on their next sync.
+
 Run the server:
 
 ```sh

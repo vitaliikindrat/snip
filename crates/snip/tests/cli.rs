@@ -341,7 +341,8 @@ fn the_server_speaks_gzip_and_refuses_strangers() {
     assert_eq!(status(ureq::post(&sync).send_string(body)).0, 401);
     assert_eq!(status(ureq::post(&sync).set("authorization", "Bearer secre").send_string(body)).0, 401);
     let (code, text) = status(ureq::post(&sync).set("authorization", "Bearer secret").send_string(body));
-    assert_eq!((code, text.as_str()), (200, r#"{"cursor":0,"changes":[]}"#));
+    assert_eq!(code, 200);
+    assert!(text.starts_with(r#"{"cursor":0,"changes":[],"epoch":""#), "{text}");
     let newer = body.replace("\"protocol\":1", "\"protocol\":2");
     let (code, text) = status(ureq::post(&sync).set("authorization", "Bearer secret").send_string(&newer));
     assert_eq!(code, 400);
