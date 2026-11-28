@@ -232,7 +232,7 @@ proptest! {
             let intervals = device.intervals().unwrap();
             prop_assert!(intervals.iter().filter(|i| i.end.is_none()).count() <= 1);
             prop_assert!(intervals.iter().all(|i| entries.iter().any(|e| e.id == i.entry_id)));
-            prop_assert!(intervals.iter().all(|i| i.end.map_or(true, |end| end >= i.start)));
+            prop_assert!(intervals.iter().all(|i| i.end.is_none_or(|end| end >= i.start)));
             let state = device.state().unwrap();
             if let Some(open) = device.open_interval().unwrap() {
                 prop_assert_eq!(state.current_entry_id.as_ref(), Some(&open.entry_id));

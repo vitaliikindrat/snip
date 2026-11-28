@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "entry": {
+    "id": "<id>",
+    "slug": "kubernetes-in-action-book",
+    "name": "kubernetes in action book",
+    "tags": [
+      "learning"
+    ],
+    "notes_dir": null,
+    "archived": false
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "config": {
+    "output": "text",
+    "editor": "",
+    "day_start": "04:00",
+    "week_start": "monday",
+    "session_gap": "30m",
+    "streak_min": "5m",
+    "stale_after": "4h",
+    "stale_action": "warn",
+    "notes": {
+      "extension": "md",
+      "template": "# {entry} — {date}\n\n",
+      "dirs": {}
+    },
+    "pomodoro": {
+      "work": "25m",
+      "break": "5m",
+      "long_break": "15m",
+      "long_break_every": 4,
+      "notify": true
+    },
+    "keys": {},
+    "theme": {}
+  }
+}

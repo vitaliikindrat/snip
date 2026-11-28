@@ -135,7 +135,7 @@ pub fn conflicts(intervals: &[Interval], now: i64) -> HashSet<String> {
             }
         }
         let end = interval.end_or(now);
-        if reach.map_or(true, |(_, r)| end > r) {
+        if reach.is_none_or(|(_, r)| end > r) {
             reach = Some((interval, end));
         }
     }
@@ -236,7 +236,7 @@ pub fn goal_progress(
             let (first, last) = period_of(cal, current.period, day);
             let end = cal.end_of(last);
             let in_force = versions.iter().rev().find(|g| {
-                g.period == current.period && g.effective_from < end && g.effective_to.map_or(true, |to| to >= end)
+                g.period == current.period && g.effective_from < end && g.effective_to.is_none_or(|to| to >= end)
             });
             match in_force {
                 Some(goal) if sum(days, first, last) >= goal.minutes * 60_000 => count += 1,
@@ -395,7 +395,7 @@ pub struct Stats {
 /// 1 to 3 as thirds.
 fn levels(values: &[i64], daily_goal_ms: Option<i64>) -> Vec<u8> {
     let mut nonzero: Vec<i64> =
-        values.iter().copied().filter(|&v| v > 0 && daily_goal_ms.map_or(true, |goal| v < goal)).collect();
+        values.iter().copied().filter(|&v| v > 0 && daily_goal_ms.is_none_or(|goal| v < goal)).collect();
     nonzero.sort_unstable();
     let parts: usize = if daily_goal_ms.is_some() { 3 } else { 4 };
     // The largest value of each part but the last.

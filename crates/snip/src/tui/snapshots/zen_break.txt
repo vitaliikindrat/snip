@@ -1,0 +1,24 @@
+
+
+
+
+
+
+                           kubernetes in action book
+
+                       ██████  ██████          ██  ██████
+                       ██  ██      ██  ██      ██      ██
+                       ██  ██  ██████          ██  ██████
+                       ██  ██      ██  ██      ██  ██
+                       ██████  ██████          ██  ██████
+
+                               break · pomodoro 1
+
+
+
+
+
+
+
+
+ break started, timer paused

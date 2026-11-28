@@ -1,0 +1,20 @@
+ snip   Home  History  Stats                                         Sat 28 Nov
+
+   entry                     today  goal    │ guitar
+▌▶ guitar                   9h 00m          │
+                                            │
+                                            │ today   9h 00m
+                  ┌ forgotten timer? ────────────────────────┐
+                  │ guitar has been running for 9h 00m.      │
+                  │                                          │ongest 1 day)
+                  │ k  keep it running                       │
+                  │ s  stop now                              │
+                  │ t  stop at a time you type               │0–now     9h 00m
+                  └──────────────────────────────────────────┘
+                                            │
+                                            │
+                                            │
+                                            │
+                                            │
+ ▶ guitar  9:00:00  stale   today 9h 00m
+ enter start  p pause  s stop  a add  z zen  space menu  q quit

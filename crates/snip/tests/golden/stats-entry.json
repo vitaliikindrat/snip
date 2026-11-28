@@ -1,0 +1,109 @@
+{
+  "v": 1,
+  "scope": "kubernetes-in-action-book",
+  "range": "7d",
+  "from": "2026-11-22",
+  "to": "2026-11-28",
+  "totals": {
+    "today_seconds": 6022,
+    "week_seconds": 6022,
+    "last_30_days_seconds": 6022,
+    "range_seconds": 6022,
+    "all_time_seconds": 6022,
+    "active_days": 1,
+    "average_per_active_day_seconds": 6022,
+    "sessions": 2,
+    "longest_session_seconds": 4222
+  },
+  "streak": {
+    "current": 1,
+    "longest": 1
+  },
+  "goal": {
+    "period": "day",
+    "target_seconds": 3600,
+    "done_seconds": 6022,
+    "met": true,
+    "streak": 1
+  },
+  "by_entry": [
+    {
+      "slug": "kubernetes-in-action-book",
+      "name": "kubernetes in action book",
+      "seconds": 6022
+    }
+  ],
+  "by_tag": [
+    {
+      "tag": "learning",
+      "seconds": 6022
+    }
+  ],
+  "by_weekday": [
+    {
+      "weekday": "mon",
+      "seconds": 0
+    },
+    {
+      "weekday": "tue",
+      "seconds": 0
+    },
+    {
+      "weekday": "wed",
+      "seconds": 0
+    },
+    {
+      "weekday": "thu",
+      "seconds": 0
+    },
+    {
+      "weekday": "fri",
+      "seconds": 0
+    },
+    {
+      "weekday": "sat",
+      "seconds": 6022
+    },
+    {
+      "weekday": "sun",
+      "seconds": 0
+    }
+  ],
+  "days": [
+    {
+      "date": "2026-11-22",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-23",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-24",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-25",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-26",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-27",
+      "seconds": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-11-28",
+      "seconds": 6022,
+      "level": 4
+    }
+  ]
+}

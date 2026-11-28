@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "goal": {
+    "id": "<id>",
+    "target_kind": "entry",
+    "target": "<id>",
+    "label": "kubernetes-in-action-book",
+    "period": "day",
+    "target_seconds": 3600
+  }
+}

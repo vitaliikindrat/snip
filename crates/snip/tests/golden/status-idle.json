@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "state": "idle",
+  "entry": null,
+  "interval_started_at": null,
+  "interval_seconds": 0,
+  "session_seconds": 0,
+  "entry_today_seconds": 0,
+  "today_seconds": 0,
+  "stale": false,
+  "goal": null,
+  "pomodoro": null,
+  "last_sync_at": null,
+  "last_sync_error": null
+}

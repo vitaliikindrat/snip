@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "intervals": [
+    {
+      "id": "<id>",
+      "entry": "bass",
+      "name": "bass",
+      "start": "2026-11-27T20:00:00+00:00",
+      "end": "2026-11-27T20:45:00+00:00",
+      "seconds": 2700,
+      "origin": "manual",
+      "running": false,
+      "conflict": false
+    },
+    {
+      "id": "<id>",
+      "entry": "kubernetes-in-action-book",
+      "name": "kubernetes in action book",
+      "start": "2026-11-28T08:00:00+00:00",
+      "end": "2026-11-28T08:30:00+00:00",
+      "seconds": 1800,
+      "origin": "manual",
+      "running": false,
+      "conflict": false
+    },
+    {
+      "id": "<id>",
+      "entry": "kubernetes-in-action-book",
+      "name": "kubernetes in action book",
+      "start": "2026-11-28T10:00:00+00:00",
+      "end": "2026-11-28T10:42:10+00:00",
+      "seconds": 2530,
+      "origin": "timer",
+      "running": false,
+      "conflict": false
+    },
+    {
+      "id": "<id>",
+      "entry": "kubernetes-in-action-book",
+      "name": "kubernetes in action book",
+      "start": "2026-11-28T10:47:10+00:00",
+      "end": "2026-11-28T11:15:22+00:00",
+      "seconds": 1692,
+      "origin": "timer",
+      "running": false,
+      "conflict": false
+    }
+  ]
+}

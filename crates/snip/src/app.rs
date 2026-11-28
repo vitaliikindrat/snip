@@ -5,6 +5,7 @@ use jiff::tz::TimeZone;
 use snip_core::{paths, Config, Ctx, Result, Store};
 use std::path::PathBuf;
 
+#[derive(Clone)]
 pub struct App {
     pub cfg: Config,
     pub config_file: PathBuf,

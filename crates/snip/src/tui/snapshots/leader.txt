@@ -1,0 +1,26 @@
+ snip   Home  History  Stats                                                             Sat 28 Nov
+
+   entry                                today  goal    │ kubernetes in action book
+   guitar  #music                         40m          │ #learning
+▌▶ kubernetes in action book  #learn      40m  ▰▰▰▱▱   │
+   run  #health                             ·          │ today   40m
+                                                       │ week    5h 50m
+                                                       │ total   7h 10m
+                                                       │ streak  5 days (longest 5 days)
+                                                       │ goal    ▰▰▰▰▰▰▱▱▱▱ 40m of 1h 00m today
+                                                       │         goal streak 4
+                                                       │
+                                                       │ recent sessions
+                                                       │ Sat 28 Nov  09:20–now        40m
+                                                       │ Fri 27 Nov  20:00–21:35   1h 25m
+                                                       │ Thu 26 Nov  19:00–20:30   1h 30m
+                                                       │ Wed 25 Nov  19:00–20:05   1h 05m
+                                                       │ Tue 24 Nov  19:00–20:10   1h 10m
+                                                       │ Thu 12 Nov  19:00–19:┌ menu ──────────────┐
+                                                       │ Tue 10 Nov  19:00–19:│ s  sync            │
+                                                       │                      │ p  pomodoro on     │
+                                                       │                      │ a  show archived   │
+                                                       │                      │ ?  help            │
+                                                       │                      └────────────────────┘
+ ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
+ enter start  p pause  s stop  a add  z zen  space menu  q quit

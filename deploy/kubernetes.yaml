@@ -1,0 +1,101 @@
+# An example, nothing depends on it: one replica, one volume, one secret.
+# Set the image to wherever you pushed it and replace the token:
+#   kubectl create secret generic snip-server --from-literal=token="$(openssl rand -hex 32)" \
+#     --dry-run=client -o yaml
+# The relay speaks plain HTTP; expose the Service through an Ingress or
+# Gateway that terminates TLS.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: snip-server
+type: Opaque
+stringData:
+  token: change-me
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: snip-server
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: snip-server
+  labels:
+    app.kubernetes.io/name: snip-server
+spec:
+  # SQLite on one volume: a single replica, replaced rather than rolled.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: snip-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: snip-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: snip-server
+          image: snip-server:0.1.0
+          env:
+            - name: SNIP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: snip-server
+                  key: token
+          ports:
+            - name: http
+              containerPort: 7647
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: snip-server
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: snip-server
+spec:
+  selector:
+    app.kubernetes.io/name: snip-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -6,8 +6,9 @@ license.workspace = true
 
 [dependencies]
 axum = "0.8.9"
+jiff = "1.0.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 snip-core = { version = "0.1.0", path = "../snip-core" }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "rt"], default-features = false }
 tower-http = { version = "0.7.1", features = ["decompression-gzip", "compression-gzip"] }

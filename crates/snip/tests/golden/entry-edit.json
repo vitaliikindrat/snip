@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "entry": {
+    "id": "<id>",
+    "slug": "bass",
+    "name": "bass",
+    "tags": [
+      "low"
+    ],
+    "notes_dir": "~/music/notes",
+    "archived": false
+  }
+}

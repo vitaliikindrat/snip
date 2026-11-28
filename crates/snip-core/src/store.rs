@@ -479,7 +479,8 @@ impl Store {
             "entry" => "SELECT updated_at FROM entries WHERE id = ?1",
             "interval" => "SELECT updated_at FROM intervals WHERE id = ?1",
             "goal" => "SELECT updated_at FROM goals WHERE id = ?1",
-            _ => "SELECT updated_at FROM state WHERE id = 1 AND ?1 = ?1",
+            // The singleton always exists: unwritten, it is older than any write.
+            _ => return Ok(Some(self.state()?.updated_at)),
         };
         let text: Option<String> = self.conn.query_row(sql, [id], |r| r.get(0)).optional()?;
         Ok(text.and_then(|t| t.parse().ok()))

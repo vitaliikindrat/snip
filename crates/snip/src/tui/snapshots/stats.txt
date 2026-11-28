@@ -1,0 +1,30 @@
+ snip   Home  History  Stats                                                             Sat 28 Nov
+
+   scope all   range 7d 30d 90d 1y all
+
+        Dec Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov     Sat 28 Nov · 1h 20m
+   Mon ··········································█··········   08:00     40m  guitar
+   Tue ··················································▒·▒   09:20     40m  kubernetes in action
+   Wed ····················································▓
+   Thu ··················································░·▓
+   Fri ····················································█
+   Sat ··················································░·▓
+   Sun ··················································░·
+
+
+   today 1h 20m   week 7h 35m   30 days 10h 20m   all time 13h 20m
+   per active day 1h 08m   sessions 12   longest 1h 30m
+   streak 5 days   longest 5 days   active days 9
+
+   by entry                                        by weekday
+   kubernetes in action b ███████████   7h 10m     mon                                    0s
+   guitar                 ██            1h 55m     tue ██████████████████████████     2h 00m
+   run                    █             1h 15m     wed █████████████████████          1h 35m
+                                                   thu ██████████████████████████     2h 00m
+                                                   fri ██████████████████████████     2h 00m
+                                                   sat ████████████████████████████   2h 05m
+                                                   sun ████████                          40m
+
+
+ ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
+ hjkl day  tab scope  1-5 range

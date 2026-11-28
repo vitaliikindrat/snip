@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "no_server",
+    "message": "no server is configured; add a [server] section to the config"
+  }
+}

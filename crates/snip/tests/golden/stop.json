@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "state": "idle",
+  "entry": null,
+  "interval_started_at": null,
+  "interval_seconds": 0,
+  "session_seconds": 0,
+  "entry_today_seconds": 0,
+  "today_seconds": 6022,
+  "stale": false,
+  "goal": null,
+  "pomodoro": {
+    "phase": "break",
+    "remaining_seconds": 180,
+    "due": false,
+    "completed": 1,
+    "length_seconds": 300
+  },
+  "last_sync_at": null,
+  "last_sync_error": null
+}

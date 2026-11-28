@@ -15,12 +15,12 @@ pub struct PomodoroView {
     pub remaining_seconds: i64,
     pub due: bool,
     pub completed: u32,
-    #[serde(skip)]
+    /// How long this phase is meant to last, for drawing progress.
     pub length_seconds: i64,
 }
 
 fn long_break(ctx: &Ctx, state: &State) -> bool {
-    state.completed > 0 && state.completed % ctx.cfg.pomodoro.long_break_every == 0
+    state.completed > 0 && state.completed.is_multiple_of(ctx.cfg.pomodoro.long_break_every)
 }
 
 /// A work phase lasts for tracked time, so pausing pauses it. A break lasts

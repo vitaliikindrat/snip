@@ -1,0 +1,100 @@
+{
+  "v": 1,
+  "exported_at": "2026-11-28T11:17:22+00:00",
+  "entries": [
+    {
+      "id": "<id>",
+      "name": "bass",
+      "slug": "bass",
+      "tags": [
+        "low"
+      ],
+      "notes_dir": "~/music/notes",
+      "archived": false,
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "name": "kubernetes in action book",
+      "slug": "kubernetes-in-action-book",
+      "tags": [
+        "learning"
+      ],
+      "notes_dir": null,
+      "archived": false,
+      "updated_at": "<stamp>",
+      "deleted": false
+    }
+  ],
+  "intervals": [
+    {
+      "id": "<id>",
+      "entry_id": "<id>",
+      "start": 1795809600000,
+      "end": 1795812300000,
+      "origin": "manual",
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "entry_id": "<id>",
+      "start": 1795852800000,
+      "end": 1795854600000,
+      "origin": "manual",
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "entry_id": "<id>",
+      "start": 1795860000000,
+      "end": 1795862530000,
+      "origin": "timer",
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "entry_id": "<id>",
+      "start": 1795862830000,
+      "end": 1795864522000,
+      "origin": "timer",
+      "updated_at": "<stamp>",
+      "deleted": false
+    }
+  ],
+  "goals": [
+    {
+      "id": "<id>",
+      "target_kind": "entry",
+      "target": "<id>",
+      "period": "day",
+      "minutes": 60,
+      "effective_from": 1795860000000,
+      "effective_to": null,
+      "updated_at": "<stamp>",
+      "deleted": false
+    },
+    {
+      "id": "<id>",
+      "target_kind": "tag",
+      "target": "music",
+      "period": "week",
+      "minutes": 300,
+      "effective_from": 1795860000000,
+      "effective_to": null,
+      "updated_at": "<stamp>",
+      "deleted": false
+    }
+  ],
+  "state": {
+    "current_entry_id": null,
+    "mode": "pomodoro",
+    "phase": "break",
+    "phase_started_at": 1795864522000,
+    "completed": 1,
+    "updated_at": "<stamp>"
+  }
+}

@@ -1,0 +1,55 @@
+# Builds the snip-server image and rolls it out to the home cluster.
+# Golden path (home-kuber/docs/DEPLOYMENT.md): build here, push to the Forgejo registry, kubectl set image
+# by sha. Secrets: REGISTRY_TOKEN (write:package), KUBE_CONFIG (base64 kubeconfig for the snip-ci SA,
+# home-kuber/scripts/make-ci-kubeconfig.sh snip | base64 -w0). Manifests: home-kuber/apps/snip.
+# Only the server ships this way; the client is installed from the flake.
+name: Build and Deploy snip-server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crates/snip-core/**
+      - crates/snip-server/**
+      - Cargo.toml
+      - Cargo.lock
+      - Dockerfile
+      - .forgejo/workflows/build.yml
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      DOCKER_HOST: tcp://127.0.0.1:2375
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: docker build -t snip:ci .
+
+      - name: Login to Forgejo registry
+        run: docker login forgejo.forgejo.svc:80 -u ${{ github.actor }} -p ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Push
+        run: |
+          docker tag snip:ci forgejo.forgejo.svc:80/${{ github.repository }}:latest
+          docker tag snip:ci forgejo.forgejo.svc:80/${{ github.repository }}:${{ github.sha }}
+          docker push forgejo.forgejo.svc:80/${{ github.repository }}:latest
+          docker push forgejo.forgejo.svc:80/${{ github.repository }}:${{ github.sha }}
+
+      - name: Deploy
+        uses: https://github.com/actions-hub/kubectl@master
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        with:
+          args: set image deployment/snip snip=10.1.0.202:80/${{ github.repository }}:${{ github.sha }} -n snip
+
+      - name: Wait for rollout
+        uses: https://github.com/actions-hub/kubectl@master
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        with:
+          args: rollout status deployment/snip -n snip --timeout=180s

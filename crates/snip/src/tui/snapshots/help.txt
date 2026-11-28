@@ -1,0 +1,34 @@
+ snip   Home  History  Stats    +archived                                                Sat 28 Nov
+
+   entry         ┌ keys ──────────────────────────────────────────────────────────┐
+   guitar  #music│ j      move down                                               │
+▌▶ kubernetes in │ k      move up                                                 │
+   old project (a│ h      stats: a week back                                      │
+   run  #health  │ l      stats: a week forward                                   │
+                 │ g      goto: t home, h history, s stats, g top, e end          │
+                 │ enter  start the selected entry                                │days)
+                 │ p      pause or resume                                         │1h 00m today
+                 │ s      stop                                                    │
+                 │ a      add an entry (home) or an interval (history)            │
+                 │ r      rename the entry                                        │
+                 │ t      edit tags                                               │   40m
+                 │ G      set or clear the entry's goal                           │1h 25m
+                 │ A      archive or unarchive                                    │1h 30m
+                 │ d      delete, with confirmation                               │1h 05m
+                 │ e      history: edit the interval                              │1h 10m
+                 │ u      undo the last change of this session                    │   30m
+                 │ n      open today's note                                       │   50m
+                 │ N      list notes                                              │
+                 │ /      filter by name, or #tag                                 │
+                 │ z      zen mode                                                │
+                 │ b      pomodoro: take the break, or get back to work           │
+                 │ v      history: intervals or sessions                          │
+                 │ tab    stats: cycle scope (1 to 5 pick the range)              │
+                 │ space  menu: s sync, p pomodoro, a archived, ? help            │
+                 │ :      command line: q, sync, export <file>, import <file>     │
+                 │ esc    back, close, leave zen                                  │
+                 │ q      quit                                                    │
+                 └────────────────────────────────────────────────────────────────┘
+                                                       │
+ ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
+ enter start  p pause  s stop  a add  z zen  space menu  q quit

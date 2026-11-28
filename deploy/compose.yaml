@@ -1,0 +1,16 @@
+# An example, nothing depends on it. Put the token in .env next to this file:
+#   SNIP_TOKEN=$(openssl rand -hex 32)
+# The relay speaks plain HTTP; terminate TLS in a reverse proxy in front of it.
+services:
+  snip-server:
+    build: ..
+    restart: unless-stopped
+    environment:
+      SNIP_TOKEN: ${SNIP_TOKEN:?set SNIP_TOKEN in .env}
+    ports:
+      - "127.0.0.1:7647:7647"
+    volumes:
+      - snip-data:/data
+
+volumes:
+  snip-data:

@@ -1,0 +1,6 @@
+ ▶ kubernetes in action book  40:00
+ enter start  p pause  s stop  a add
+
+
+
+

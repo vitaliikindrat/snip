@@ -1,0 +1,26 @@
+ snip   Home  History  Stats                                                             Sat 28 Nov
+
+   entry                                today  goal    │ bass
+▌  bass  #low-end #music                  40m          │ #low-end #music
+ ▶ kubernetes in action book  #learn      40m  ▰▰▰▱▱   │
+   run  #health                             ·          │ today   40m
+                                                       │ week    1h 10m
+                                                       │ total   1h 55m
+                                                       │ streak  1 day (longest 1 day)
+                                                       │
+                               ┌ delete entry ──────────────────────┐ons
+                               │ Delete "bass" and its 3 intervals? │08:00–08:40      40m
+                               │                                    │18:00–18:30      30m
+                               │ y delete   n cancel                │18:00–18:45      45m
+                               └────────────────────────────────────┘
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+                                                       │
+ ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
+ enter start  p pause  s stop  a add  z zen  space menu  q quit

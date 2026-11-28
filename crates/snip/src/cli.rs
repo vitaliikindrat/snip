@@ -576,7 +576,7 @@ fn dispatch(cli: Cli) -> Result<()> {
                 let rows: Vec<stats::EntrySummary> = stats::summaries(&data, &ctx)
                     .into_iter()
                     .filter(|e| archived || !e.archived)
-                    .filter(|e| tag.as_ref().map_or(true, |t| e.tags.contains(t)))
+                    .filter(|e| tag.as_ref().is_none_or(|t| e.tags.contains(t)))
                     .collect();
                 emit(json!({"v": 1, "entries": rows}), || {
                     if rows.is_empty() {
@@ -660,9 +660,9 @@ fn dispatch(cli: Cli) -> Result<()> {
             let wanted: Vec<Interval> = all
                 .into_iter()
                 .filter(|i| i.end_or(ctx.now) > since && i.start < until)
-                .filter(|i| entry.as_ref().map_or(true, |e| e.id == i.entry_id))
+                .filter(|i| entry.as_ref().is_none_or(|e| e.id == i.entry_id))
                 .filter(|i| {
-                    tag.as_ref().map_or(true, |t| entries.iter().any(|e| e.id == i.entry_id && e.tags.contains(t)))
+                    tag.as_ref().is_none_or(|t| entries.iter().any(|e| e.id == i.entry_id && e.tags.contains(t)))
                 })
                 .collect();
             if filter.sessions {

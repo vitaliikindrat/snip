@@ -1,0 +1,26 @@
+ snip   Home  History  Stats                                                             Sat 28 Nov
+
+   sessions, newest first
+▌  Sat 28 Nov  09:20–now         40m  kubernetes in action book
+   Sat 28 Nov  08:00–08:40       40m  guitar
+   Fri 27 Nov  20:00–21:35    1h 25m  kubernetes in action book  2 intervals
+   Fri 27 Nov  07:30–08:05       35m  run
+   Thu 26 Nov  19:00–20:30    1h 30m  kubernetes in action book
+   Wed 25 Nov  19:00–20:05    1h 05m  kubernetes in action book
+   Wed 25 Nov  18:00–18:30       30m  guitar
+   Tue 24 Nov  19:00–20:10    1h 10m  kubernetes in action book
+   Sun 15 Nov  07:30–08:10       40m  run
+   Sat 14 Nov  18:00–18:45       45m  guitar
+   Thu 12 Nov  19:00–19:30       30m  kubernetes in action book
+   Tue 10 Nov  19:00–19:50       50m  kubernetes in action book
+   Mon 14 Sep  10:00–13:00    3h 00m  old project
+
+
+
+
+
+
+
+
+ ▶ kubernetes in action book  40:00   today 1h 20m   goal 40m/1h 00m
+ a add  e edit  d delete  v sessions  / filter  u undo
